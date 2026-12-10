@@ -10,10 +10,12 @@ from sklearn.metrics import average_precision_score, brier_score_loss
 def recall_at_top(df: pd.DataFrame, score_col: str, frac: float) -> float:
     """Share of all positive files found in each project's top `frac` of files by score.
 
-    Ranking is per project, because a defender works on one codebase at a time.
+    Ranking is per project and per forecast date (cutoff), because a defender
+    works on one codebase at a time and acts on one forecast at a time.
     """
+    keys = ["project", "cutoff"] if "cutoff" in df.columns else ["project"]
     hits = total = 0
-    for _, g in df.groupby("project"):
+    for _, g in df.groupby(keys):
         k = max(1, int(np.ceil(frac * len(g))))
         top = g.nlargest(k, score_col)
         hits += int(top["label"].sum())
