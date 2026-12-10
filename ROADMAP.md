@@ -26,7 +26,8 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [ ] Remaining harness sources: curl (curl/curl-fuzzer repo), wolfssl (wolfSSL/oss-fuzz-targets?), gpac (gpac/testsuite submodule); radare2 main_repo is radareorg/radare2 (add URL aliases)
 - [x] Complexity per function (cyclomatic, nesting, loops) from tree-sitter instead of lizard
 - [x] Function-level labels: `foresight/code/fix_map.py` parses pre/post-fix blobs and marks functions overlapping changed lines. 793 of 821 fix commits (96.6%) map to functions (harfbuzz 83/86, was 17/86 with hunk headers)
-- [ ] Function-level dataset (inventory + graph + file features + function fix history) and LightGBM baseline, walk-forward
+- [x] Function-level dataset (inventory + graph + file features + function fix history) and LightGBM baseline, walk-forward: 2.84M function-forecasts, 724 positives. AP 0.0076 vs 0.0026 (function fix history), top-5% recall 30.0% vs 29.4%, but top-1% 11.3% vs 12.7% for fix history (`results/functions/summary.md`)
+- [ ] Function model tuning: drop project-constant features, more within-project ranks, effort-aware metric (recall per LOC inspected)
 - [ ] PyTorch Geometric (CPU) GNN over the call graph; walk-forward backtest vs LightGBM
 - [ ] Ablation: graph vs no graph, reachability vs none
 
