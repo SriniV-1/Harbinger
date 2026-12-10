@@ -7,7 +7,7 @@ name = "foresight"
 version = "0.1.0"
 description = "Preemptive security engine: forecasts where attackers will strike next and acts first"
 requires-python = ">=3.11"
-dependencies = ["pandas>=2.2", "numpy>=1.26", "scikit-learn>=1.5", "lightgbm>=4.3", "pyyaml>=6", "tabulate>=0.9"]
+dependencies = ["pandas>=2.2", "numpy>=1.26", "scikit-learn>=1.5", "lightgbm>=4.3", "pyyaml>=6", "tabulate>=0.9", "tree-sitter>=0.23", "tree-sitter-c>=0.23", "tree-sitter-cpp>=0.23"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "matplotlib"]
