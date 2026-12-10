@@ -70,7 +70,8 @@ Code can be regenerated; these cannot, because they need elapsed time, real-worl
 
 ## Phase 4: demo
 
-- [ ] Web app: forecast map, code-risk view, live replay, scoreboard
+- [x] Results page v1 (`scripts/build_dashboard.py` -> `site/index.html`): self-contained, inline SVG charts with hover and table views, light/dark, phone width; built only from committed results
+- [ ] Web app: forecast map, code-risk view (per-function drill-down), live attack replay, sealed-forecast scoreboard
 - [ ] One-command demo mode on recorded data
 - [ ] 60-second demo video and LinkedIn launch post (Jan 18)
 
