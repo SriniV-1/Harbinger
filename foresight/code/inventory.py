@@ -10,13 +10,14 @@ from __future__ import annotations
 import os
 import pickle
 import subprocess
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 
 import pandas as pd
 
 from ..data.git_history import is_source_file
+from . import parse as _parse
 from .parse import PARSER_VERSION, Function, language_for, parse_functions
 
 MAX_BLOB_BYTES = 2_000_000  # skip generated monsters (amalgamations, tables)
@@ -163,7 +164,10 @@ def inventory_of_files(
                 cache.put(oid, [])
         workers = workers or min(4, os.cpu_count() or 1)
         if workers > 1 and len(jobs) > 8:
-            with ProcessPoolExecutor(workers) as pool:
+            # the C++ engine releases the GIL while parsing, so threads avoid process start-up and pickling
+            engine = _parse._engine is not None and _parse.USE_ENGINE["on"]
+            pool_cls = ThreadPoolExecutor if engine else ProcessPoolExecutor
+            with pool_cls(workers) as pool:
                 parsed = pool.map(_parse_one, [(blobs[o], p) for o, p in jobs], chunksize=8)
                 for (oid, _), fns in zip(jobs, parsed):
                     cache.put(oid, fns)
