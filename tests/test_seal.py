@@ -25,3 +25,17 @@ def test_label_uses_only_fixes_inside_window():
     })}
     out = label(fc, fixes, pd.Timestamp("2026-12-21", tz="UTC"), pd.Timestamp("2027-03-21", tz="UTC"))
     assert out["label"].tolist() == [0, 1, 0]
+
+
+def test_recall_ranks_within_each_forecast():
+    import pandas as pd
+    from foresight.forecast.metrics import recall_at_top
+    # Cutoff 1 has uniformly high scores, cutoff 2 low; the positive in cutoff 2
+    # is its top file and must count as a hit even though cutoff 1 outranks it.
+    df = pd.DataFrame({
+        "project": ["a"] * 200,
+        "cutoff": [1] * 100 + [2] * 100,
+        "p": [0.9] * 100 + [0.1] * 99 + [0.2],
+        "label": [0] * 199 + [1],
+    })
+    assert recall_at_top(df, "p", 0.01) == 1.0
