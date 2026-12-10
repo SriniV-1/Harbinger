@@ -45,7 +45,8 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Defender: decoy placement (random, busiest, predicted next moves, Stackelberg greedy best response). 30 held-out networks: with 5 decoys, Stackelberg catches 73.9% of attacks (attacker wins 89.7% -> 22.9%) vs 12.9% random, 8.7% busiest-host, 37.9% predicted-moves. Caveat: known attacker population (`results/netsim/decoy_summary.md`)
 - [ ] Next-step forecaster trained on simulated intrusions (techniques + hosts)
 - [x] Adaptive-attacker test via 3-round self-play (`scripts/run_selfplay.py`, results in `results/netsim/selfplay_*`). Stackelberg decoys keep catching scripted attackers (47-66%), but the PPO attacker learns to avoid them: basic decoys 0-0.6% caught by round 2 (decoy actions ~10,000x less likely than real); realistic decoys (no tells) 6-8% caught. Deception that only works on attackers who haven't trained against it is the honest headline
-- [ ] Defender that learns too: train a decoy-placement policy against the PPO attacker (alternating PPO), randomized placements (mixed strategy), and decoy-detection tells as an explicit adversarial game
+- [x] Defender that learns too (`foresight/netsim/learned_defender.py`, `scripts/run_coevolution.py`): randomized decoy-placement policy trained with REINFORCE, alternating with the PPO attacker. Generation 3 on 15 held-out networks (seed 0): learned defender catches the learned attacker 32.0% vs Stackelberg 14.7% vs random 4.0%, and still catches scripted attackers 47-52% (Stackelberg 58-59%)
+- [ ] Repeat co-evolution over more seeds (seed 1 running) and report the spread
 
 ## H4: scale
 
