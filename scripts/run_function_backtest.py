@@ -1,0 +1,175 @@
+"""Function-level walk-forward backtest: which functions get the next security fix?
+
+Usage: python scripts/run_function_backtest.py [--projects N] [--rebuild] [--out results/functions]
+
+Per project and quarterly cutoff T: function inventory at the last commit before T
+(plus fuzz harnesses in-repo and in google/oss-fuzz), call-graph features, file-level
+features, and function fix history known before T. Label: the function is changed by
+a security fix committed in [T, T + 90 days). Datasets are cached per project.
+"""
+from __future__ import annotations
+
+import argparse
+import pickle
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from lightgbm import LGBMClassifier
+from sklearn.linear_model import LogisticRegression
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from foresight.code.fix_map import map_fixes  # noqa: E402
+from foresight.code.graph import graph_features  # noqa: E402
+from foresight.code.inventory import BlobCache, commit_before, function_inventory  # noqa: E402
+from foresight.code.ossfuzz import OSS_FUZZ_URL, external_harnesses, project_index  # noqa: E402
+from foresight.data.git_history import clone_or_update, files_at  # noqa: E402
+from foresight.forecast.candidates import filter_candidates  # noqa: E402
+from foresight.forecast.features import build_features  # noqa: E402
+from foresight.forecast.function_features import (  # noqa: E402
+    FUNCTION_FEATURES, build_function_features, function_fix_table,
+)
+from foresight.forecast.metrics import score  # noqa: E402
+from foresight.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs  # noqa: E402
+
+BASELINES = {
+    "p_fnhist": ["fn_sec_fixes_all", "name_sec_fixes_all"],
+    "p_filehist": ["f_sec_fixes_all"],
+    "p_churn": ["f_n_commits_365"],
+    "p_size": ["loc"],
+    "p_complexity": ["cyclomatic"],
+}
+NAMES = {
+    "p_model": "Foresight function model", "p_fnhist": "Baseline: function fix history",
+    "p_filehist": "Baseline: file fix history", "p_churn": "Baseline: file churn",
+    "p_size": "Baseline: function size (LOC)", "p_complexity": "Baseline: cyclomatic complexity",
+}
+
+
+def project_dataset(url, fix_table, cache: Path, cutoffs, horizon, oss_repo, oss_cache, oss_index) -> pd.DataFrame:
+    p = load_project(url, fix_table, cache)
+    blob_cache = BlobCache(cache / "functions" / f"{p.repo_dir.name}.pkl")
+    fmap = map_fixes(p.repo_dir, p.fixes["sha"].unique().tolist(), blob_cache)
+    fn_fixes = function_fix_table(fmap, p.fixes)
+    frames = []
+    for t in cutoffs:
+        commit = commit_before(p.repo_dir, t)
+        if not commit:
+            continue
+        files_t = filter_candidates(files_at(p.repo_dir, t), p.fixes, t)
+        ff = build_features(p.log, p.fixes, files_t, t, horizon)
+        if ff.empty:
+            continue
+        inv = function_inventory(p.repo_dir, commit, blob_cache, include_harnesses=True)
+        oss_commit = commit_before(oss_repo, t)
+        if oss_commit not in oss_index:
+            oss_index[oss_commit] = project_index(oss_repo, oss_commit)
+        ext = external_harnesses(oss_repo, url, t, oss_cache, oss_index[oss_commit])
+        inv = pd.concat([inv, ext], ignore_index=True)
+        if inv.empty:
+            continue
+        g = graph_features(inv)
+        rows = build_function_features(inv, g, ff, fn_fixes, t, horizon)
+        if rows.empty:
+            continue
+        num = rows[FUNCTION_FEATURES].astype(np.float32)
+        frames.append(pd.concat([rows[["path", "name", "label"]], num], axis=1).assign(project=p.name, cutoff=t))
+    oss_cache.save()
+    return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
+
+
+def _logit(train, test, cols):
+    m = LogisticRegression(max_iter=1000).fit(np.log1p(train[cols].clip(lower=0).to_numpy(float)), train["label"])
+    return m.predict_proba(np.log1p(test[cols].clip(lower=0).to_numpy(float)))[:, 1]
+
+
+def _lgbm(seed):
+    return LGBMClassifier(n_estimators=400, learning_rate=0.03, num_leaves=31, min_child_samples=100,
+                          subsample=0.8, subsample_freq=1, colsample_bytree=0.7, reg_lambda=1.0,
+                          random_state=seed, verbose=-1)
+
+
+def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_train=4, seed=0):
+    cutoffs = sorted(data["cutoff"].unique())
+    rng = np.random.default_rng(seed)
+    outs = []
+    for t in cutoffs:
+        tr_cut = [c for c in cutoffs if c + pd.Timedelta(days=horizon) <= t]
+        if len(tr_cut) < min_train:
+            continue
+        train = data[data["cutoff"].isin(tr_cut)]
+        if train["label"].sum() < 30:
+            continue
+        keep = (train["label"] == 1) | (rng.random(len(train)) < neg_frac)
+        tr = train[keep]
+        w = np.where(tr["label"] == 1, 1.0, 1.0 / neg_frac)
+        test = data[data["cutoff"] == t].copy()
+        for name, cols in BASELINES.items():
+            test[name] = _logit(tr, test, cols)
+        clf = _lgbm(seed).fit(tr[FUNCTION_FEATURES], tr["label"], sample_weight=w)
+        test["p_model"] = clf.predict_proba(test[FUNCTION_FEATURES])[:, 1]
+        outs.append(test.drop(columns=FUNCTION_FEATURES))
+        print(f"  {t.date()} train={len(tr):,} test={len(test):,} pos={int(test['label'].sum())}", flush=True)
+    return pd.concat(outs, ignore_index=True)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="configs/projects.yaml")
+    ap.add_argument("--cache", default=".cache")
+    ap.add_argument("--out", default="results/functions")
+    ap.add_argument("--projects", type=int, default=0, help="only the first N projects (0 = all)")
+    ap.add_argument("--rebuild", action="store_true")
+    ap.add_argument("--build-only", action="store_true")
+    args = ap.parse_args()
+    cfg = load_config(args.config)
+    cache, out = Path(args.cache), Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    horizon = cfg["horizon_days"]
+    cutoffs = quarterly_cutoffs(cfg["cutoff_start"], cfg["cutoff_end"], cfg["cutoff_step_months"])
+    fix_table, _ = load_fix_table(cfg, cache)
+    oss_repo = clone_or_update(OSS_FUZZ_URL, cache / "repos")
+    oss_cache = BlobCache(cache / "functions" / f"{oss_repo.name}.pkl")
+    oss_index: dict = {}
+    urls = cfg["projects"][: args.projects or None]
+    frames = []
+    for url in urls:
+        slot = cache / "fdata" / (url.split("github.com/")[-1].replace("/", "__") + ".pkl")
+        if slot.exists() and not args.rebuild:
+            frames.append(pickle.loads(slot.read_bytes()))
+            continue
+        t0 = time.time()
+        d = project_dataset(url, fix_table, cache, cutoffs, horizon, oss_repo, oss_cache, oss_index)
+        slot.parent.mkdir(parents=True, exist_ok=True)
+        slot.write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
+        print(f"{url}: {len(d):,} rows, {int(d['label'].sum()) if len(d) else 0} positives, "
+              f"{time.time() - t0:.0f}s", flush=True)
+        frames.append(d)
+    if args.build_only:
+        return
+    data = pd.concat([f for f in frames if len(f)], ignore_index=True)
+    print(f"dataset: {len(data):,} function-forecasts, {int(data['label'].sum())} positives", flush=True)
+    preds = walk_forward(data, horizon)
+    preds.to_pickle(cache / "fdata" / "predictions.pkl")
+    cols = ["p_model", *BASELINES]
+    overall = pd.DataFrame({NAMES[c]: score(preds, c) for c in cols}).T
+    clf = _lgbm(0).fit(data[FUNCTION_FEATURES], data["label"])
+    imp = pd.Series(clf.booster_.feature_importance("gain"), index=FUNCTION_FEATURES)
+    imp = (imp / imp.sum()).sort_values(ascending=False).head(15)
+    lines = [
+        "# Function-level backtest: which functions get the next security fix?", "",
+        f"Projects: {preds['project'].nunique()} · evaluation cutoffs: {preds['cutoff'].nunique()} · "
+        f"function-forecasts scored: {len(preds):,} · functions that got a security fix: {int(preds['label'].sum()):,}",
+        "", "Recall is measured within each project's ranking for each forecast date.", "",
+        overall.to_markdown(floatfmt=".4f"), "", "## Most important features (share of gain)", "",
+        imp.rename("share").to_frame().to_markdown(floatfmt=".3f"), "",
+    ]
+    (out / "summary.md").write_text("\n".join(lines))
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()
