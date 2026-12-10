@@ -61,18 +61,48 @@ class Network:
     def crown_jewels(self) -> list[int]:
         return [h.id for h in self.hosts if h.value > 0 and not h.decoy]
 
-    def add_decoy_host(self, zone: str, like: int, name: str | None = None) -> int:
-        """A honey host that copies the services of `like` (so it looks real), placed in `zone`."""
+    def add_decoy_host(self, zone: str, like: int, name: str | None = None, realistic: bool = False,
+                       rng=None) -> int:
+        """A honey host cloned from `like`, placed in `zone`.
+
+        Basic: services made easy to exploit and nobody logged in (two tells).
+        Realistic: identical exploit odds to the template, and as many cached
+        sessions as the template, held by honey accounts.
+        """
         tmpl = self.hosts[like]
         hid = len(self.hosts)
-        svcs = [Service(s.name, max(s.exploit_p, 0.5), s.noise) for s in tmpl.services] or [Service("smb", 0.5, 0.1)]
+        if realistic:
+            svcs = [Service(s.name, s.exploit_p, s.noise) for s in tmpl.services] or [Service("smb", 0.1, 0.1)]
+        else:
+            svcs = [Service(s.name, max(s.exploit_p, 0.5), s.noise) for s in tmpl.services] or [Service("smb", 0.5, 0.1)]
         self.hosts.append(Host(hid, name or f"decoy-{hid}", zone, svcs, value=0.0, decoy=True))
         self.sessions[hid] = set()
+        if realistic:
+            for _ in range(len(self.sessions.get(like, ()))):
+                aid = len(self.accounts)
+                self.accounts.append(Account(aid, f"user-{aid}", {hid}, decoy=True))
+                self.sessions[hid].add(aid)
         return hid
 
-    def add_decoy_credential(self, on_host: int, admin_on: set[int], name: str | None = None) -> int:
-        """A honey credential cached on `on_host` that claims admin rights on `admin_on`."""
+    def add_decoy_credential(self, on_host: int, admin_on: set[int], name: str | None = None,
+                             realistic: bool = False, rng=None) -> int:
+        """A honey credential cached on `on_host` that claims admin rights on `admin_on`.
+
+        Realistic: cached on two more machines in the same zone and admin on a few
+        ordinary hosts as well, so its footprint looks like a real admin's.
+        """
         aid = len(self.accounts)
-        self.accounts.append(Account(aid, name or f"svc-backup-{aid}", set(admin_on), decoy=True))
-        self.sessions.setdefault(on_host, set()).add(aid)
+        admin = set(admin_on)
+        holders = {on_host}
+        if realistic:
+            import numpy as np
+            rng = rng or np.random.default_rng(aid)
+            zone = self.hosts[on_host].zone
+            peers = [h.id for h in self.hosts if h.zone == zone and not h.decoy and h.id != on_host]
+            if peers:
+                holders |= {int(x) for x in rng.choice(peers, size=min(2, len(peers)), replace=False)}
+                admin |= {int(x) for x in rng.choice(peers, size=min(3, len(peers)), replace=False)}
+        self.accounts.append(Account(aid, name or f"svc-backup-{aid}", admin, decoy=True))
+        for h in holders:
+            self.sessions.setdefault(h, set()).add(aid)
         return aid

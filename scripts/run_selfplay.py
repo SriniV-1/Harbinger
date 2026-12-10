@@ -21,7 +21,7 @@ import torch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker  # noqa: E402
-from foresight.netsim.defender import apply, place_random, place_stackelberg  # noqa: E402
+from foresight.netsim.defender import REALISTIC, apply, place_random, place_stackelberg  # noqa: E402
 from foresight.netsim.env import AttackEnv  # noqa: E402
 from foresight.netsim.generator import generate  # noqa: E402
 from foresight.netsim.learned import LearnedAttacker, PolicyNet, episode_reward, ppo_update  # noqa: E402
@@ -84,7 +84,10 @@ def main():
     ap.add_argument("--runs", type=int, default=12)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--out", default="results/netsim")
+    ap.add_argument("--realistic", action="store_true", help="decoys without the obvious tells")
+    ap.add_argument("--tag", default="")
     args = ap.parse_args()
+    REALISTIC["on"] = args.realistic
     torch.manual_seed(args.seed)
     torch.set_num_threads(4)
     out = Path(args.out)
@@ -116,20 +119,21 @@ def main():
         res.insert(0, "round", rnd)
         results.append(res)
         print(res.to_string(index=False), flush=True)
-        torch.save(policy.state_dict(), out / f"attacker_round{rnd}.pt")
+        torch.save(policy.state_dict(), out / f"attacker{args.tag}_round{rnd}.pt")
         # defender's next round plans against the learned attacker too (frozen copy)
         snap = PolicyNet()
         snap.load_state_dict(policy.state_dict())
         population = [PlannerAttacker, GreedyAttacker, frozen(snap)]
     df = pd.concat(results, ignore_index=True)
-    df.to_csv(out / "selfplay.csv", index=False)
+    df.to_csv(out / f"selfplay{args.tag}.csv", index=False)
     lines = ["# Attacker vs defender self-play", "",
              f"Budget {args.budget} decoys; {args.train_nets} training and {args.test_nets} held-out networks; "
-             f"PPO attacker, {args.iters} iterations x {args.eps} episodes per round.",
+             f"PPO attacker, {args.iters} iterations x {args.eps} episodes per round. "
+             f"Decoys: {'realistic (no obvious tells)' if args.realistic else 'basic'}.",
              "Round r: the defender places decoys against the attackers known after round r-1 "
              "(round 0: scripted only), then the learned attacker trains against those decoys.", "",
              df.to_markdown(index=False, floatfmt=".3f"), ""]
-    (out / "selfplay_summary.md").write_text("\n".join(lines))
+    (out / f"selfplay{args.tag}_summary.md").write_text("\n".join(lines))
     print("\n".join(lines))
 
 

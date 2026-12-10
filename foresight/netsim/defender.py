@@ -35,22 +35,39 @@ class Decoy:
     target: int = -1  # cred: host it claims admin on
 
 
-def apply(net: Network, decoys: list[Decoy]) -> Network:
+REALISTIC = {"on": False}  # module switch so every strategy and evaluation uses the same decoy style
+
+
+def apply(net: Network, decoys: list[Decoy], realistic: bool | None = None) -> Network:
+    realistic = REALISTIC["on"] if realistic is None else realistic
     n = copy.deepcopy(net)
+    rng = np.random.default_rng(net.seed * 7919 + len(decoys))
     for d in decoys:
         if d.kind == "cred":
-            n.add_decoy_credential(d.host, {d.target})
+            n.add_decoy_credential(d.host, {d.target}, realistic=realistic, rng=rng)
         else:
-            n.add_decoy_host(n.hosts[d.host].zone, d.host)
+            n.add_decoy_host(n.hosts[d.host].zone, d.host, realistic=realistic, rng=rng)
     return n
 
 
-def candidates(net: Network) -> list[Decoy]:
-    dc = [h.id for h in net.hosts if h.zone == "dc" and not h.decoy]
-    jewels = net.crown_jewels
-    target = dc[0] if dc else jewels[0]
-    out = [Decoy("cred", h.id, target) for h in net.hosts if h.zone in ("workstation", "dmz", "server") and not h.decoy]
-    out += [Decoy("host", h.id) for h in net.hosts if h.zone in ("server", "workstation") and not h.decoy][:20]
+def candidates(net: Network, wide: bool = True) -> list[Decoy]:
+    """Honey credentials (cached on a host, claiming admin on a crown jewel) and honey hosts.
+
+    wide=False reproduces the first defender: credentials only point at the DC and
+    only 20 honey-host templates are considered.
+    """
+    real = [h for h in net.hosts if not h.decoy]
+    dc = [h.id for h in real if h.zone == "dc"]
+    targets = ([dc[0]] if dc else []) + ([j for j in net.crown_jewels if j not in dc] if wide else [])
+    holders = [h.id for h in real if h.zone in ("workstation", "dmz", "server")]
+    out = [Decoy("cred", h, t) for h in holders for t in targets]
+    hosts = [h.id for h in real if h.zone in ("server", "workstation")]
+    if wide:
+        jewels = [j for j in net.crown_jewels if net.hosts[j].zone == "server"]
+        hosts = jewels + [h for h in hosts if h not in jewels]  # look-alikes of the jewels first
+        out += [Decoy("host", h) for h in hosts]
+    else:
+        out += [Decoy("host", h) for h in hosts[:20]]
     return out
 
 
@@ -108,9 +125,10 @@ def place_stackelberg(net: Network, budget: int, seed: int = 0, population=DEFAU
     """Greedy best response against the attacker population (simulation-in-the-loop)."""
     visits = predicted_moves(net, population, seed=seed)
     pool = candidates(net)
-    # shortlist by predicted activity so search stays cheap
+    # shortlist by predicted activity so search stays cheap; always keep look-alikes of the jewels
+    jewel_clones = [d for d in pool if d.kind == "host" and d.host in net.crown_jewels]
     pool.sort(key=lambda d: -visits.get(d.host, 0))
-    pool = pool[:shortlist]
+    pool = list(dict.fromkeys(jewel_clones + pool[:shortlist]))
     chosen: list[Decoy] = []
     for _ in range(budget):
         best, best_v = None, -1.0

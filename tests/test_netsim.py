@@ -71,3 +71,17 @@ def test_learned_attacker_features_flag_lonely_dc_credentials():
     s.creds.add(decoy_id)
     f = action_features(env, s, [Action("login", dc, decoy_id)])[0]
     assert f[14] == 1.0 and f[15] == 1.0   # claims DC rights without being DA; one cached session
+
+
+def test_realistic_decoys_remove_tells():
+    from foresight.netsim.defender import Decoy, apply
+    net = generate(seed=4)
+    srv = next(h.id for h in net.hosts if h.zone == "server" and net.sessions[h.id])
+    ws = net.entry_hosts[0]
+    d = apply(net, [Decoy("cred", ws, srv), Decoy("host", srv)], realistic=True)
+    cred = next(a for a in d.accounts if a.decoy and a.name.startswith("svc-backup"))
+    holders = [h for h, accs in d.sessions.items() if cred.id in accs]
+    assert len(holders) == 3 and len(cred.admin_on) > 1
+    honey = d.hosts[-1]
+    assert honey.decoy and [s.exploit_p for s in honey.services] == [s.exploit_p for s in net.hosts[srv].services]
+    assert len(d.sessions[honey.id]) == len(net.sessions[srv])
