@@ -56,3 +56,12 @@ def test_bootstrap_diff_detects_clear_winner():
     df = pd.concat(rows)
     r = bootstrap_recall_diff(df, "good", "bad", frac=0.02, n=500)
     assert r["diff"] > 0.8 and r["ci_low"] > 0.5 and r["p_a_better"] == 1.0
+
+
+def test_ties_are_not_broken_by_row_order():
+    import pandas as pd
+    from foresight.forecast.metrics import recall_at_top
+    # 1,000 tied rows; the only positive is first in row order.
+    df = pd.DataFrame({"project": "p", "label": [1] + [0] * 999, "s": 0.0})
+    hits = [recall_at_top(df.iloc[:n], "s", 0.01) for n in range(900, 1000, 7)]
+    assert sum(hits) < len(hits)  # row 0 is not always picked

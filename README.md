@@ -16,10 +16,25 @@ A walk-forward backtest on 24 open-source C/C++ projects (OSS-Fuzz security bugs
 | --- | --- | --- | --- |
 | Foresight model | **0.058** | 15.5% | 39.4% |
 | Experimental: LambdaRank + isotonic | 0.029 | **16.2%** | **40.1%** |
-| Baseline: past fix count | 0.036 | 14.4% | 33.8% |
-| Baseline: recent churn | 0.023 | **16.2%** | 38.4% |
+| Baseline: past fix count | 0.036 | 16.0% | 33.2% |
+| Baseline: recent churn | 0.023 | 16.0% | 38.6% |
 
-Recall is measured within each project's ranking for each forecast date. 248,960 file-forecasts, 464 files that actually received a security fix. Candidate files are limited to languages that have had a security fix in that project, and bulk fix commits (more than 20 files, such as vendored-library bumps) are dropped from labels. The model's lowest-risk 20% of files received zero security fixes across all 19 forecasts. Full report with calibration plot and per-project breakdown: [results/backtest_summary.md](results/backtest_summary.md).
+Recall is measured within each project's ranking for each forecast date, with tied scores broken at random. 248,960 file-forecasts, 464 files that actually received a security fix. Candidate files are limited to languages that have had a security fix in that project, and bulk fix commits (more than 20 files, such as vendored-library bumps) are dropped from labels. The model's lowest-risk 20% of files received zero security fixes across all 19 forecasts. Full report with calibration plot and per-project breakdown: [results/backtest_summary.md](results/backtest_summary.md).
+
+### Function level
+
+The same question asked per function (24 projects, 19 quarters, 2.84M function-forecasts, 724 functions that received a security fix), using a tree-sitter C/C++ parser, call graphs, fuzz-harness reachability and neighbor features:
+
+| Model | Recall in top 1% of functions | Recall in top 5% |
+| --- | --- | --- |
+| Foresight function model (LightGBM + call-graph neighbor features) | 10.1% | **31.1%** |
+| Baseline: fix history, then function size | **12.7%** | 29.4% |
+| Baseline: function size (LOC) | 9.7% | 28.5% |
+| Baseline: function fix history alone | 10.1% | 18.1% |
+| Baseline: file fix history | 3.3% | 13.4% |
+| Call-graph GNN (v1) | 8.8% | 24.7% |
+
+95% intervals from a cluster bootstrap over project-quarters are in [results/functions/summary_propagated.md](results/functions/summary_propagated.md). The model clearly beats history-only and file-level rankings; it is statistically tied with the strong "previously fixed, then biggest" heuristic. The GNN did not beat gradient-boosted trees.
 
 These numbers are an honest first pass, not a victory lap: the model's lead over the churn baseline is small at the top of the ranking, and the feature set was chosen on these same cutoffs. The real test is the sealed weekly forecasts (starting December 21, 2026), published with timestamped hashes and scored as fixes land.
 

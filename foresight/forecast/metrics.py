@@ -7,6 +7,20 @@ import pandas as pd
 from sklearn.metrics import average_precision_score, brier_score_loss
 
 
+TIEBREAK_SEED = 12345
+
+
+def _top_k(g: pd.DataFrame, score_col: str, k: int) -> pd.DataFrame:
+    """Top k rows by score with ties broken at random (seeded), never by row order.
+
+    Baselines like "past fix count" give most rows the same score; breaking
+    those ties by row order silently adds whatever the rows are sorted by.
+    """
+    u = np.random.default_rng(TIEBREAK_SEED + len(g)).random(len(g))
+    order = np.lexsort((u, -g[score_col].to_numpy()))
+    return g.iloc[order[:k]]
+
+
 def recall_at_top(df: pd.DataFrame, score_col: str, frac: float) -> float:
     """Share of all positive files found in each project's top `frac` of files by score.
 
@@ -17,7 +31,7 @@ def recall_at_top(df: pd.DataFrame, score_col: str, frac: float) -> float:
     hits = total = 0
     for _, g in df.groupby(keys):
         k = max(1, int(np.ceil(frac * len(g))))
-        top = g.nlargest(k, score_col)
+        top = _top_k(g, score_col, k)
         hits += int(top["label"].sum())
         total += int(g["label"].sum())
     return hits / total if total else float("nan")
@@ -52,7 +66,7 @@ def topk_hits(df: pd.DataFrame, score_col: str, frac: float) -> pd.DataFrame:
     rows = []
     for key, g in df.groupby(keys):
         k = max(1, int(np.ceil(frac * len(g))))
-        rows.append((key, int(g.nlargest(k, score_col)["label"].sum()), int(g["label"].sum())))
+        rows.append((key, int(_top_k(g, score_col, k)["label"].sum()), int(g["label"].sum())))
     return pd.DataFrame(rows, columns=["group", "hits", "positives"])
 
 
