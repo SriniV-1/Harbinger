@@ -31,7 +31,9 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [ ] Effort-aware metric (recall per 1% of LOC inspected), since LOC is a strong baseline
 - [ ] Hybrid: model for functions with no fix history, history for repeat offenders
 - [x] PyTorch Geometric (CPU) GNN over the call graph; walk-forward backtest vs LightGBM. **Negative result (v1)**: GNN top-1% recall 8.8% vs LightGBM 11.3% (CI -5.0..0.0 pts), top-5% 24.7% vs 30.0% (significantly worse). Rank-average ensemble ties LightGBM. `results/functions/gnn_summary_s0.md`
-- [ ] Graph feature propagation into LightGBM (neighbor max/mean of fix history, reachability, memory ops; 1-2 hops) — the usual fix when GBDT beats a GNN on tabular node features
+- [x] Graph feature propagation into LightGBM (callers/callees mean+max, 2-hop mean; `foresight/code/propagate.py`, `--propagate`). Top-5% recall 31.1% (best of any model; +1.7 pts vs function fix history, CI includes 0), top-1% 10.1%. `hop2_mean_f_sec_decay` is the 4th most important feature
+- [x] Hybrids (fix-history first; rank blend): rank blend of model + fix history reaches top-5% 32.7% (P(better than fix history)=0.89), still not significant at top 1%
+- [ ] Finding to chase: function fix-history baseline uses same-name-anywhere history; LightGBM under-uses it (min_child_samples=100 vs ~1 positive per 4k functions). Try monotone constraints / lower min_child_samples / focal weighting
 - [ ] Ablation: graph vs no graph, reachability vs none
 
 ## H3: attacker vs defender self-play
