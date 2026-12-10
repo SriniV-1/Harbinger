@@ -19,7 +19,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 
 ## H2: function-level code graphs + GNN
 
-- [ ] tree-sitter (C/C++) function inventory at each cutoff, from blobs at that commit; cache per (repo, tree sha)
+- [x] tree-sitter (C/C++) function inventory at each cutoff (`foresight/code/`): per-function size, cyclomatic complexity, nesting, loops, memory calls, indexing, pointer ops, casts, gotos, callees. Blobs batch-fetched in one round trip and parsed once per blob id (radare2: 1,897 files, 21.7k functions, ~3 s per snapshot). Note: `ls-tree -l` on a blobless clone downloads every blob one by one; never use it
 - [ ] Per-snapshot call graph edge lists (name-resolved, file-local first, then global)
 - [ ] Reachability features: distance from `LLVMFuzzerTestOneInput` and from parser/decoder entry points
 - [ ] Complexity (lizard), recent refactors, author tenure per function
