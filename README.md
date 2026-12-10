@@ -22,6 +22,15 @@ A walk-forward backtest on 24 open-source C/C++ projects (OSS-Fuzz security bugs
 
 These numbers are an honest first pass, not a victory lap: the model's lead over the churn baseline is small at the top of the ranking, and the feature set was chosen on these same cutoffs. The real test is the sealed weekly forecasts (starting December 21, 2026), published with timestamped hashes and scored as fixes land.
 
+## Sealed weekly forecasts
+
+Every Monday a GitHub Action ranks every file in every project, writes `forecasts/<date>/`, and seals it:
+SHA-256 hashes of each file go into `manifest.json`, and an [OpenTimestamps](https://opentimestamps.org)
+proof anchors that manifest in Bitcoin, so anyone can check the forecast existed on that date and was
+never edited (`ots verify forecasts/<date>/manifest.json.ots`). Once a 90-day window (plus a 30-day grace
+period for disclosures) closes, `scripts/score_forecasts.py` scores it and updates
+[forecasts/SCOREBOARD.md](forecasts/SCOREBOARD.md).
+
 ## How it avoids cheating
 
 - Features at cutoff T use only commits dated before T, and only security fixes whose OSV record was **published** before T.
@@ -35,6 +44,8 @@ python -m venv .venv && . .venv/bin/activate
 pip install -e ".[dev]"
 pytest -q
 python scripts/run_backtest.py   # clones 24 repos (blobless), about 2 minutes
+python scripts/make_forecast.py  # this week's sealed forecast
+python scripts/score_forecasts.py
 ```
 
 ## Layout

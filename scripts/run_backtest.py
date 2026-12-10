@@ -7,47 +7,19 @@ from __future__ import annotations
 
 import argparse
 import sys
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
-import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.data.git_history import clone_or_update, commit_log, files_at, is_source_file  # noqa: E402
-from foresight.data.osv import download_ecosystem, load_fixes, normalize_repo  # noqa: E402
 from foresight.forecast.backtest import feature_importance, walk_forward  # noqa: E402
-from foresight.forecast.features import build_features  # noqa: E402
 from foresight.forecast.metrics import calibration_table, score  # noqa: E402
+from foresight.pipeline import (  # noqa: E402
+    features_for, load_config, load_fix_table, load_projects, quarterly_cutoffs,
+)
 
 MODELS = {"p_model": "Foresight model", "p_fixhist": "Baseline: past fix count", "p_churn": "Baseline: recent churn"}
-
-
-def project_rows(url: str, fixes_df: pd.DataFrame, cutoffs: list[pd.Timestamp], cache: Path, horizon: int):
-    repo_dir = clone_or_update(url, cache / "repos")
-    log = commit_log(repo_dir)
-    by_sha = log[log["file"].map(is_source_file)]
-    proj_fixes = fixes_df[fixes_df["repo"] == normalize_repo(url)]
-    matched = proj_fixes.merge(by_sha, left_on="commit", right_on="sha", how="inner")
-    fixes = (
-        matched.assign(fix_ts=matched["ts"],
-                       known_ts=matched[["ts", "published"]].max(axis=1))
-        .groupby(["sha", "file"], as_index=False)
-        .agg(fix_ts=("fix_ts", "min"), known_ts=("known_ts", "min"))
-    )
-    stats = {
-        "project": url.split("github.com/")[-1],
-        "osv_fixes": proj_fixes["commit"].nunique(),
-        "fixes_on_main_branch": matched["commit"].nunique(),
-        "commits": log["sha"].nunique(),
-    }
-    frames = []
-    for t in cutoffs:
-        f = build_features(log, fixes, files_at(repo_dir, t), t, horizon)
-        if not f.empty:
-            frames.append(f.assign(project=stats["project"], cutoff=t))
-    return (pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()), stats
 
 
 def main() -> None:
@@ -56,23 +28,18 @@ def main() -> None:
     ap.add_argument("--cache", default=".cache")
     ap.add_argument("--out", default="results")
     args = ap.parse_args()
-    cfg = yaml.safe_load(Path(args.config).read_text())
+    cfg = load_config(args.config)
     cache, out = Path(args.cache), Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-
-    zip_path = download_ecosystem(cfg["ecosystem"], cache / "osv")
-    fixes_df = pd.DataFrame([r.__dict__ for r in load_fixes(zip_path, cfg["ecosystem"])])
-    fixes_df["published"] = pd.to_datetime(fixes_df["published"], utc=True, format="ISO8601")
-
-    cutoffs = list(pd.date_range(cfg["cutoff_start"], cfg["cutoff_end"],
-                                 freq=f"{cfg['cutoff_step_months']}MS", tz="UTC"))
     horizon = cfg["horizon_days"]
 
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(
-            lambda u: project_rows(u, fixes_df, cutoffs, cache, horizon), cfg["projects"]))
-    dataset = pd.concat([r[0] for r in results if not r[0].empty], ignore_index=True)
-    coverage = pd.DataFrame([r[1] for r in results])
+    fix_table, _ = load_fix_table(cfg, cache)
+    projects = load_projects(cfg, fix_table, cache)
+    cutoffs = quarterly_cutoffs(cfg["cutoff_start"], cfg["cutoff_end"], cfg["cutoff_step_months"])
+    dataset = features_for(projects, cutoffs, horizon)
+    coverage = pd.DataFrame([
+        {"project": p.name, "osv_fixes": p.osv_fixes, "fixes_on_main_branch": p.matched_fixes,
+         "commits": p.log["sha"].nunique()} for p in projects])
     coverage.to_csv(out / "coverage.csv", index=False)
     dataset.to_csv(out / "dataset.csv.gz", index=False)
 

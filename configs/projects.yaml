@@ -31,3 +31,4 @@ projects:
   - https://github.com/file/file
   - https://github.com/samtools/htslib
   - https://github.com/espeak-ng/espeak-ng
+scoring_grace_days: 30
