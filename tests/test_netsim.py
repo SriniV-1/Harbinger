@@ -85,3 +85,26 @@ def test_realistic_decoys_remove_tells():
     honey = d.hosts[-1]
     assert honey.decoy and [s.exploit_p for s in honey.services] == [s.exploit_p for s in net.hosts[srv].services]
     assert len(d.sessions[honey.id]) == len(net.sessions[srv])
+
+
+def test_defender_policy_samples_distinct_decoys_and_learns_preference():
+    from collections import Counter
+
+    import torch
+
+    from foresight.netsim.learned_defender import DefenderNet, sample_placement
+    net = generate(seed=6)
+    rng = np.random.default_rng(0)
+    pol = DefenderNet()
+    dec, logp = sample_placement(pol, net, 3, Counter(), rng)
+    assert len(set(dec)) == 3 and logp.requires_grad
+    # reward honey credentials only: the policy should shift toward them
+    opt = torch.optim.Adam(pol.parameters(), lr=0.05)
+    for _ in range(60):
+        dec, logp = sample_placement(pol, net, 3, Counter(), rng)
+        r = sum(d.kind == "cred" for d in dec) / 3
+        opt.zero_grad()
+        (-(r - 0.5) * logp).backward()
+        opt.step()
+    dec, _ = sample_placement(pol, net, 3, Counter(), rng, greedy=True)
+    assert all(d.kind == "cred" for d in dec)
