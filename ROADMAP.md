@@ -41,10 +41,11 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 
 - [x] Network emulator (`foresight/netsim/`): DMZ/workstation/server/DC zones, services with exploit and noise probabilities (`exploit_bias` hook for H2 risk), admin rights, cached-credential sessions, honey hosts and honey credentials; seeded generator
 - [x] Attackers: random (6% win), greedy (86%), BloodHound-style planner with Dijkstra over hosts+accounts and replanning (87%); a honey credential on the entry host catches the planner >80% of the time
-- [ ] PPO-trained attacker policy
+- [x] PPO-trained attacker policy (`foresight/netsim/learned.py`): MLP scores each legal action from observable features; softmax over actions
 - [x] Defender: decoy placement (random, busiest, predicted next moves, Stackelberg greedy best response). 30 held-out networks: with 5 decoys, Stackelberg catches 73.9% of attacks (attacker wins 89.7% -> 22.9%) vs 12.9% random, 8.7% busiest-host, 37.9% predicted-moves. Caveat: known attacker population (`results/netsim/decoy_summary.md`)
 - [ ] Next-step forecaster trained on simulated intrusions (techniques + hosts)
-- [ ] Adaptive-attacker test: retrain attacker against the defender, measure how much catch rate holds
+- [x] Adaptive-attacker test via 3-round self-play (`scripts/run_selfplay.py`, results in `results/netsim/selfplay_*`). Stackelberg decoys keep catching scripted attackers (47-66%), but the PPO attacker learns to avoid them: basic decoys 0-0.6% caught by round 2 (decoy actions ~10,000x less likely than real); realistic decoys (no tells) 6-8% caught. Deception that only works on attackers who haven't trained against it is the honest headline
+- [ ] Defender that learns too: train a decoy-placement policy against the PPO attacker (alternating PPO), randomized placements (mixed strategy), and decoy-detection tells as an explicit adversarial game
 
 ## H4: scale
 
