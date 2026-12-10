@@ -1,0 +1,51 @@
+# Build function-level datasets for the large project list, sharded across jobs.
+# Manual only: a full run uses a few hundred Actions minutes (free tier on a
+# private repo is 2,000 minutes a month; public repos are unlimited).
+name: scale-build
+
+on:
+  workflow_dispatch:
+    inputs:
+      shards:
+        description: "Number of shards (parallel jobs)"
+        default: "40"
+      limit:
+        description: "Projects per shard (0 = all; use 1-2 for a smoke test)"
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: echo "matrix=$(python3 -c "import json;print(json.dumps(list(range(int('${{ inputs.shards }}')))))")" >> "$GITHUB_OUTPUT"
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        shard: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - name: Build shard
+        run: >
+          python scripts/build_shard.py --shard ${{ matrix.shard }} --of ${{ inputs.shards }}
+          --limit ${{ inputs.limit }} --out shards
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: shards/
+          retention-days: 30

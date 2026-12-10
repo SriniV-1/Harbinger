@@ -41,14 +41,27 @@ def load_config(path: str | Path) -> dict:
 
 
 def load_fix_table(cfg: dict, cache: Path, refresh: bool = False) -> tuple[pd.DataFrame, Path]:
-    """All OSV fix commits for the configured ecosystem, with publish dates."""
-    zip_path = cache / "osv" / f"{cfg['ecosystem']}.zip"
-    if refresh and zip_path.exists():
-        zip_path.unlink()
-    zip_path = download_ecosystem(cfg["ecosystem"], cache / "osv")
-    df = pd.DataFrame([r.__dict__ for r in load_fixes(zip_path, cfg["ecosystem"])])
+    """All OSV fix commits for the configured ecosystem(s), with publish dates.
+
+    `ecosystems: [OSS-Fuzz, GIT]` combines feeds; a commit listed by several
+    records keeps its earliest publication date. Returns the first feed's zip
+    path (manifests hash every zip under cache/osv separately).
+    """
+    names = cfg.get("ecosystems") or [cfg["ecosystem"]]
+    frames, first = [], None
+    for eco in names:
+        zip_path = cache / "osv" / f"{eco}.zip"
+        if refresh and zip_path.exists():
+            zip_path.unlink()
+        zip_path = download_ecosystem(eco, cache / "osv")
+        first = first or zip_path
+        frames.append(pd.DataFrame([r.__dict__ for r in load_fixes(zip_path, eco)]))
+    df = pd.concat(frames, ignore_index=True)
     df["published"] = pd.to_datetime(df["published"], utc=True, format="ISO8601")
-    return df, zip_path
+    df = (df.sort_values("published")
+            .drop_duplicates(["repo", "commit", "vuln_id"])
+            .reset_index(drop=True))
+    return df, first
 
 
 MAX_FIX_FILES = 20  # fix commits touching more source files are bulk updates (vendored libs, reformatting)
