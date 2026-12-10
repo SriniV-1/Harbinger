@@ -3,35 +3,51 @@
 Working list for Foresight. Pick the first unchecked item, finish it with tests, update this file, push.
 MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December 21, 2026**.
 
-## Phase 1: code horizon (forecast where the next security bug lands)
+**Hard mode, free compute only.** No paid APIs or paid cloud: everything runs on CPU in this container or in free GitHub Actions minutes.
+
+## Phase 1: code horizon foundation
 
 - [x] OSV + blobless git pipeline, file-level features, leakage tests
 - [x] Walk-forward backtest vs two baselines (results/backtest_summary.md)
 - [x] Sealed weekly forecast: manifest hashes, OpenTimestamps proof, scorer, scoreboard, weekly GitHub Action
-- [ ] Candidate filter: per project, only languages that have had security fixes (drop build/release scripts such as `share/util/release.py`)
 - [x] Map fix commits to the C/C++ functions they changed (`foresight/data/functions.py`, git `diff=cpp` hunk headers). Early check: in gpac, 8 of 25 fixes touched a function fixed before; harfbuzz header-heavy C++ only resolves 17 of 86 fixes, so needs a real parser
-- [ ] Function inventory at each cutoff (tree-sitter or ctags over the blobs at that commit), then function-level forecasts
-- [ ] Richer features: complexity (lizard), fuzz-target reachability (OSS-Fuzz build files), recent refactors, author tenure
+- [ ] Candidate filter: per project, only languages that have had security fixes (drop build/release scripts such as `share/util/release.py`)
 - [ ] Ranking objective (LightGBM lambdarank per project) and isotonic calibration; compare in backtest
-- [ ] Expand to 50 projects; add GitHub Security Advisories (CVE-labelled) beyond OSS-Fuzz
 - [ ] Backtest report with calibration plot and per-project breakdown
 - [ ] First live sealed forecast committed by the Action on Dec 21 (needs repo Actions enabled)
 
-## Phase 2: network horizon (war-game the network)
+## H2: function-level code graphs + GNN
 
-- [ ] Asset graph schema (hosts, accounts, services, software, crown jewels)
-- [ ] GOAD practice network config, or a smaller simulated AD graph for CI
-- [ ] Simulated attacker: shortest-path baseline, then LLM/RL attacker policy
-- [ ] Route probability per crown jewel; compare to BloodHound-style shortest paths
+- [ ] tree-sitter (C/C++) function inventory at each cutoff, from blobs at that commit; cache per (repo, tree sha)
+- [ ] Per-snapshot call graph edge lists (name-resolved, file-local first, then global)
+- [ ] Reachability features: distance from `LLVMFuzzerTestOneInput` and from parser/decoder entry points
+- [ ] Complexity (lizard), recent refactors, author tenure per function
+- [ ] Function-level labels from fix hunks; function-level LightGBM baseline
+- [ ] PyTorch Geometric (CPU) GNN over the call graph; walk-forward backtest vs LightGBM
+- [ ] Ablation: graph vs no graph, reachability vs none
 
-## Phase 3: live horizon (next move and decoys)
+## H3: attacker vs defender self-play
 
-- [ ] Next-step model over ATT&CK techniques and hosts, trained on simulated intrusions
-- [ ] Decoy placement on predicted path; catch rate vs random placement
-- [ ] Replay engine for recorded intrusions
+- [ ] Network emulator: hosts, accounts, creds, services, vulns (seeded from H2 risk), AD-style trust edges, deterministic seeds
+- [ ] Attackers: shortest path, heuristic, PPO-trained policy
+- [ ] Defender: Stackelberg decoy placement against the attacker population
+- [ ] Next-step forecaster trained on simulated intrusions (techniques + hosts)
+- [ ] Adaptive-attacker test: retrain attacker against the defender, measure how much catch rate holds
+
+## H4: scale
+
+- [ ] OSV-generated list of ~1,000 OSS-Fuzz GitHub projects, sharded across Actions jobs
+- [ ] Incremental fetch and feature cache so weekly runs only touch new commits
+- [ ] C++ feature/graph engine with pybind11; benchmark vs Python
+- [ ] Consider making the repo public for free unlimited Actions minutes (Srini decides)
 
 ## Phase 4: demo
 
 - [ ] Web app: forecast map, code-risk view, live replay, scoreboard
 - [ ] One-command demo mode on recorded data
 - [ ] 60-second demo video and LinkedIn launch post (Jan 18)
+
+## Not doing (needs paid services)
+
+- Autonomous Claude bug-hunting agent (paid API)
+- GPU training on paid cloud
