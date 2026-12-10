@@ -80,7 +80,7 @@ def drop_bulk_fixes(fixes: pd.DataFrame, max_files: int = MAX_FIX_FILES) -> pd.D
 
 def load_project(url: str, fix_table: pd.DataFrame, cache: Path, max_fix_files: int = MAX_FIX_FILES) -> Project:
     repo_dir = clone_or_update(url, cache / "repos")
-    log = commit_log(repo_dir)
+    log = commit_log(repo_dir, cache / "logs" / f"{repo_dir.name}.pkl")
     src = log[log["file"].map(is_source_file)]
     osv = fix_table[fix_table["repo"] == normalize_repo(url)]
     matched = osv.merge(src, left_on="commit", right_on="sha", how="inner")

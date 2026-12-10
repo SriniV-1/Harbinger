@@ -89,6 +89,7 @@ def main():
             if repo_dir is not None and not args.keep_clones:
                 shutil.rmtree(repo_dir, ignore_errors=True)
                 (cache / "functions" / f"{repo_dir.name}.pkl").unlink(missing_ok=True)
+                (cache / "logs" / f"{repo_dir.name}.pkl").unlink(missing_ok=True)
         row["secs"] = round(time.time() - t0, 1)
         log.append(row)
         print(row, flush=True)

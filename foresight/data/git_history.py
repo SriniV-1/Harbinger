@@ -55,13 +55,39 @@ def clone_or_update(url: str, cache_dir: Path) -> Path:
     return dest
 
 
-def commit_log(repo_dir: Path) -> pd.DataFrame:
+def commit_log(repo_dir: Path, cache_path: Path | None = None) -> pd.DataFrame:
     """One row per (commit, touched file) on the default branch, merges excluded.
 
-    Columns: sha, ts (UTC timestamp), author, file.
+    Columns: sha, ts (UTC timestamp), author, file. With `cache_path`, the log is
+    stored with the HEAD it was read at; next time only `old_head..HEAD` is read
+    (full re-read if history was rewritten).
     """
+    head = _git(repo_dir, "rev-parse", "HEAD").strip()
+    if cache_path is not None and cache_path.exists():
+        old_head, old = pd.read_pickle(cache_path)
+        if old_head == head:
+            return old
+        is_anc = subprocess.run(["git", "-C", str(repo_dir), "merge-base", "--is-ancestor", old_head, head],
+                                capture_output=True).returncode == 0
+        if is_anc:
+            new = _read_log(repo_dir, f"{old_head}..{head}")
+            df = pd.concat([new, old], ignore_index=True)
+            _save_log(cache_path, head, df)
+            return df
+    df = _read_log(repo_dir, "HEAD")
+    if cache_path is not None:
+        _save_log(cache_path, head, df)
+    return df
+
+
+def _save_log(path: Path, head: str, df: pd.DataFrame) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.to_pickle((head, df), path)
+
+
+def _read_log(repo_dir: Path, rev: str) -> pd.DataFrame:
     out = _git(
-        repo_dir, "log", "HEAD", "--no-merges", "--no-renames", "--name-only",
+        repo_dir, "log", rev, "--no-merges", "--no-renames", "--name-only",
         f"--format={_REC}%H{_FLD}%ae{_FLD}%ct",
     )
     rows = []
