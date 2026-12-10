@@ -9,7 +9,8 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Walk-forward backtest vs two baselines (results/backtest_summary.md)
 - [x] Sealed weekly forecast: manifest hashes, OpenTimestamps proof, scorer, scoreboard, weekly GitHub Action
 - [ ] Candidate filter: per project, only languages that have had security fixes (drop build/release scripts such as `share/util/release.py`)
-- [ ] Function-level forecasts for C/C++ (map fix hunks to enclosing functions)
+- [x] Map fix commits to the C/C++ functions they changed (`foresight/data/functions.py`, git `diff=cpp` hunk headers). Early check: in gpac, 8 of 25 fixes touched a function fixed before; harfbuzz header-heavy C++ only resolves 17 of 86 fixes, so needs a real parser
+- [ ] Function inventory at each cutoff (tree-sitter or ctags over the blobs at that commit), then function-level forecasts
 - [ ] Richer features: complexity (lizard), fuzz-target reachability (OSS-Fuzz build files), recent refactors, author tenure
 - [ ] Ranking objective (LightGBM lambdarank per project) and isotonic calibration; compare in backtest
 - [ ] Expand to 50 projects; add GitHub Security Advisories (CVE-labelled) beyond OSS-Fuzz
