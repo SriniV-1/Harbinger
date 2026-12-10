@@ -22,7 +22,8 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] tree-sitter (C/C++) function inventory at each cutoff (`foresight/code/`): per-function size, cyclomatic complexity, nesting, loops, memory calls, indexing, pointer ops, casts, gotos, callees. Blobs batch-fetched in one round trip and parsed once per blob id (radare2: 1,897 files, 21.7k functions, ~3 s per snapshot). Note: `ls-tree -l` on a blobless clone downloads every blob one by one; never use it
 - [x] Per-snapshot call graph edge lists (name-resolved, file-local first, then global) — `foresight/code/graph.py`
 - [x] Reachability features: distance from `LLVMFuzzerTestOneInput`, entries reaching, fan-in/out, PageRank. 17 of 24 projects ship in-repo harnesses (13-63% of functions reachable at 2025-01-01)
-- [ ] Harnesses that live outside the project repo (google/oss-fuzz `projects/<name>/`, curl-fuzzer) for libredwg, openh264, Little-CMS, curl, wolfssl, gpac; openexr harness calls resolve to 0 functions, check C++ method resolution
+- [x] Harnesses from google/oss-fuzz `projects/<name>/` (matched by `main_repo`, read at the oss-fuzz commit before each cutoff). Fixed macro-swallowed files (`NS_ENTER namespace {...}` parsed as one function; openexr went 0% -> 27% reachable). Now 21 of 24 projects have harnesses
+- [ ] Remaining harness sources: curl (curl/curl-fuzzer repo), wolfssl (wolfSSL/oss-fuzz-targets?), gpac (gpac/testsuite submodule); radare2 main_repo is radareorg/radare2 (add URL aliases)
 - [ ] Complexity (lizard), recent refactors, author tenure per function
 - [ ] Function-level labels from fix hunks; function-level LightGBM baseline
 - [ ] PyTorch Geometric (CPU) GNN over the call graph; walk-forward backtest vs LightGBM
