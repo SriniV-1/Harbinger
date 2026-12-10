@@ -41,6 +41,16 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [ ] C++ feature/graph engine with pybind11; benchmark vs Python
 - [ ] Consider making the repo public for free unlimited Actions minutes (Srini decides)
 
+## Moats (things a prompt cannot reproduce)
+
+Code can be regenerated; these cannot, because they need elapsed time, real-world outcomes, or human judgment.
+
+- [ ] Prospective track record: every weekly forecast sealed and timestamped from Dec 21 on. Proofs cannot be backdated, so each week is a head start nobody can copy
+- [ ] Hand-verified root-cause dataset: for each fix, the function where the bug actually was (not just what the patch touched); target 1,000+ labels with a written labeling guide
+- [ ] Forecast-guided fuzzing on free compute: point fuzzers (libFuzzer/AFL++ in Actions) at top-ranked, under-fuzzed functions; report crashes to maintainers through coordinated disclosure. Goal: credited bugs
+- [ ] Findings writeup (arXiv-style): prospective accuracy, what predicts security bugs at function level, decoy results under adaptive attackers
+- [ ] Trained artifacts from long self-play runs, published with seeds and eval harness
+
 ## Phase 4: demo
 
 - [ ] Web app: forecast map, code-risk view, live replay, scoreboard
