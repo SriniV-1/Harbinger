@@ -27,7 +27,9 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Complexity per function (cyclomatic, nesting, loops) from tree-sitter instead of lizard
 - [x] Function-level labels: `foresight/code/fix_map.py` parses pre/post-fix blobs and marks functions overlapping changed lines. 793 of 821 fix commits (96.6%) map to functions (harfbuzz 83/86, was 17/86 with hunk headers)
 - [x] Function-level dataset (inventory + graph + file features + function fix history) and LightGBM baseline, walk-forward: 2.84M function-forecasts, 724 positives. AP 0.0076 vs 0.0026 (function fix history), top-5% recall 30.0% vs 29.4%, but top-1% 11.3% vs 12.7% for fix history (`results/functions/summary.md`)
-- [ ] Function model tuning: drop project-constant features, more within-project ranks, effort-aware metric (recall per LOC inspected)
+- [x] Cluster-bootstrap CIs (resample project-quarters). Function model beats file history and churn with 95% CIs above 0, but is statistically tied with function fix history and LOC at top 1%/5%. Tuning tries (drop project features; more within-project ranks) moved top-1% by noise-level amounts
+- [ ] Effort-aware metric (recall per 1% of LOC inspected), since LOC is a strong baseline
+- [ ] Hybrid: model for functions with no fix history, history for repeat offenders
 - [ ] PyTorch Geometric (CPU) GNN over the call graph; walk-forward backtest vs LightGBM
 - [ ] Ablation: graph vs no graph, reachability vs none
 

@@ -32,7 +32,7 @@ from foresight.forecast.features import build_features  # noqa: E402
 from foresight.forecast.function_features import (  # noqa: E402
     FUNCTION_FEATURES, build_function_features, function_fix_table,
 )
-from foresight.forecast.metrics import score  # noqa: E402
+from foresight.forecast.metrics import bootstrap_recall_diff, score  # noqa: E402
 from foresight.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs  # noqa: E402
 
 BASELINES = {
@@ -124,6 +124,7 @@ def main():
     ap.add_argument("--projects", type=int, default=0, help="only the first N projects (0 = all)")
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--build-only", action="store_true")
+    ap.add_argument("--report-only", action="store_true", help="reuse cached predictions")
     args = ap.parse_args()
     cfg = load_config(args.config)
     cache, out = Path(args.cache), Path(args.out)
@@ -152,10 +153,22 @@ def main():
         return
     data = pd.concat([f for f in frames if len(f)], ignore_index=True)
     print(f"dataset: {len(data):,} function-forecasts, {int(data['label'].sum())} positives", flush=True)
-    preds = walk_forward(data, horizon)
-    preds.to_pickle(cache / "fdata" / "predictions.pkl")
+    pred_path = cache / "fdata" / "predictions.pkl"
+    if args.report_only and pred_path.exists():
+        preds = pd.read_pickle(pred_path)
+    else:
+        preds = walk_forward(data, horizon)
+        preds.to_pickle(pred_path)
     cols = ["p_model", *BASELINES]
     overall = pd.DataFrame({NAMES[c]: score(preds, c) for c in cols}).T
+    ci_rows = []
+    for b in BASELINES:
+        for frac in (0.01, 0.05):
+            r = bootstrap_recall_diff(preds, "p_model", b, frac)
+            ci_rows.append({"vs": NAMES[b], "top": f"{frac:.0%}", "recall diff": r["diff"],
+                            "95% CI": f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}]",
+                            "P(model better)": r["p_a_better"]})
+    ci = pd.DataFrame(ci_rows)
     clf = _lgbm(0).fit(data[FUNCTION_FEATURES], data["label"])
     imp = pd.Series(clf.booster_.feature_importance("gain"), index=FUNCTION_FEATURES)
     imp = (imp / imp.sum()).sort_values(ascending=False).head(15)
@@ -164,7 +177,10 @@ def main():
         f"Projects: {preds['project'].nunique()} · evaluation cutoffs: {preds['cutoff'].nunique()} · "
         f"function-forecasts scored: {len(preds):,} · functions that got a security fix: {int(preds['label'].sum()):,}",
         "", "Recall is measured within each project's ranking for each forecast date.", "",
-        overall.to_markdown(floatfmt=".4f"), "", "## Most important features (share of gain)", "",
+        overall.to_markdown(floatfmt=".4f"), "",
+        "## Is the lead real? (cluster bootstrap over project-quarters, 2,000 resamples)", "",
+        ci.to_markdown(index=False, floatfmt="+.3f"), "",
+        "## Most important features (share of gain)", "",
         imp.rename("share").to_frame().to_markdown(floatfmt=".3f"), "",
     ]
     (out / "summary.md").write_text("\n".join(lines))
