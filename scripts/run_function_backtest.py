@@ -47,6 +47,7 @@ NAMES = {
     "p_model": "Foresight function model", "p_fnhist": "Baseline: function fix history",
     "p_filehist": "Baseline: file fix history", "p_churn": "Baseline: file churn",
     "p_size": "Baseline: function size (LOC)", "p_complexity": "Baseline: cyclomatic complexity",
+    "p_histsize": "Baseline: fix history, then size",
 }
 
 
@@ -103,8 +104,13 @@ def _logit(train, test, cols):
     return m.predict_proba(np.log1p(test[cols].clip(lower=0).to_numpy(float)))[:, 1]
 
 
+LGBM_PARAMS: dict = {}
+
+
 def _lgbm(seed):
-    return LGBMClassifier(n_estimators=400, learning_rate=0.03, num_leaves=31, min_child_samples=100,
+    params = dict(n_estimators=400, learning_rate=0.03, num_leaves=31, min_child_samples=100)
+    params.update(LGBM_PARAMS)
+    return LGBMClassifier(**params,
                           subsample=0.8, subsample_freq=1, colsample_bytree=0.7, reg_lambda=1.0,
                           random_state=seed, verbose=-1)
 
@@ -144,6 +150,8 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
         test = data[data["cutoff"] == t].copy()
         for name, cols in BASELINES.items():
             test[name] = _logit(tr, test, cols)
+        # Explicit two-key heuristic: past fixes first, then bigger functions first.
+        test["p_histsize"] = test["p_fnhist"] + 1e-9 * np.log1p(test["loc"].to_numpy(float))
         clf = _lgbm(seed).fit(tr[features], tr["label"], sample_weight=w)
         test["p_model"] = clf.predict_proba(test[features])[:, 1]
         outs.append(test.drop(columns=features))
@@ -161,6 +169,8 @@ def main():
     ap.add_argument("--build-only", action="store_true")
     ap.add_argument("--report-only", action="store_true", help="reuse cached predictions")
     ap.add_argument("--propagate", action="store_true", help="add call-graph neighbor features")
+    ap.add_argument("--min-child", type=int, default=100)
+    ap.add_argument("--tag", default="")
     args = ap.parse_args()
     cfg = load_config(args.config)
     cache, out = Path(args.cache), Path(args.out)
@@ -191,12 +201,13 @@ def main():
         frames.append(d)
     if args.build_only:
         return
+    LGBM_PARAMS["min_child_samples"] = args.min_child
     features = list(FUNCTION_FEATURES)
-    tag = ""
+    tag = args.tag
     if args.propagate:
         frames = add_propagated([f for f in frames if len(f)], cache)
         features += PROPAGATED_COLUMNS
-        tag = "_propagated"
+        tag += "_propagated"
     data = pd.concat([f for f in frames if len(f)], ignore_index=True)
     print(f"dataset: {len(data):,} function-forecasts, {int(data['label'].sum())} positives", flush=True)
     pred_path = cache / "fdata" / f"predictions{tag}.pkl"
@@ -205,10 +216,10 @@ def main():
     else:
         preds = walk_forward(data, horizon, features=features)
         preds.to_pickle(pred_path)
-    cols = ["p_model", *BASELINES]
+    cols = ["p_model", *BASELINES, "p_histsize"]
     overall = pd.DataFrame({NAMES[c]: score(preds, c) for c in cols}).T
     ci_rows = []
-    for b in BASELINES:
+    for b in [*BASELINES, "p_histsize"]:
         for frac in (0.01, 0.05):
             r = bootstrap_recall_diff(preds, "p_model", b, frac)
             ci_rows.append({"vs": NAMES[b], "top": f"{frac:.0%}", "recall diff": r["diff"],

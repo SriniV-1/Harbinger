@@ -8,8 +8,8 @@ Projects: 24 · evaluation cutoffs: 19 (2022-01-01 to 2026-07-01) · horizon: 90
 |:------------------------------------|--------:|----------------:|-----------------:|-----------------:|------------:|------------:|
 | Foresight model                     |  0.0018 |          0.0584 |           0.1552 |           0.3944 |    464.0000 | 248960.0000 |
 | Experimental: LambdaRank + isotonic |  0.0019 |          0.0293 |           0.1616 |           0.4009 |    464.0000 | 248960.0000 |
-| Baseline: past fix count            |  0.0019 |          0.0357 |           0.1444 |           0.3384 |    464.0000 | 248960.0000 |
-| Baseline: recent churn              |  0.0018 |          0.0228 |           0.1616 |           0.3836 |    464.0000 | 248960.0000 |
+| Baseline: past fix count            |  0.0019 |          0.0357 |           0.1595 |           0.3319 |    464.0000 | 248960.0000 |
+| Baseline: recent churn              |  0.0018 |          0.0228 |           0.1595 |           0.3858 |    464.0000 | 248960.0000 |
 
 Foresight had the best Brier score on 11/19 cutoffs and the best top-1% recall on 2/19.
 
@@ -38,18 +38,18 @@ Positives = files that got a security fix in the 90-day window, summed over cuto
 
 | project                           |   positives |   files_per_cutoff |   p_model |   p_fixhist |   p_churn | best      |
 |:----------------------------------|------------:|-------------------:|----------:|------------:|----------:|:----------|
-| LibreDWG/libredwg                 |          48 |                 91 |     0.354 |       0.354 |     0.292 | p_model   |
-| ntop/nDPI                         |          46 |                300 |     0.717 |       0.739 |     0.783 | p_churn   |
-| OpenSC/OpenSC                     |          43 |                287 |     0.279 |       0.256 |     0.233 | p_model   |
+| LibreDWG/libredwg                 |          48 |                 91 |     0.354 |       0.396 |     0.292 | p_fixhist |
+| ntop/nDPI                         |          46 |                300 |     0.717 |       0.717 |     0.761 | p_churn   |
+| OpenSC/OpenSC                     |          43 |                287 |     0.279 |       0.209 |     0.256 | p_model   |
 | harfbuzz/harfbuzz                 |          39 |                423 |     0.308 |       0.333 |     0.282 | p_fixhist |
-| gpac/gpac                         |          39 |                880 |     0.359 |       0.077 |     0.333 | p_model   |
-| seladb/PcapPlusPlus               |          36 |                186 |     0.139 |       0.167 |     0.139 | p_fixhist |
+| gpac/gpac                         |          39 |                880 |     0.359 |       0.128 |     0.333 | p_model   |
+| seladb/PcapPlusPlus               |          36 |                186 |     0.139 |       0.111 |     0.139 | p_model   |
 | AcademySoftwareFoundation/openexr |          26 |                425 |     0.500 |       0.538 |     0.423 | p_fixhist |
-| mruby/mruby                       |          25 |                255 |     0.560 |       0.440 |     0.440 | p_model   |
+| mruby/mruby                       |          25 |                255 |     0.560 |       0.480 |     0.440 | p_model   |
 | libjxl/libjxl                     |          22 |                634 |     0.227 |       0.227 |     0.182 | p_model   |
-| mm2/Little-CMS                    |          22 |                 80 |     0.273 |       0.182 |     0.409 | p_churn   |
-| assimp/assimp                     |          21 |                964 |     0.333 |       0.143 |     0.429 | p_churn   |
-| fluent/fluent-bit                 |          21 |               3093 |     0.333 |       0.190 |     0.286 | p_model   |
+| mm2/Little-CMS                    |          22 |                 80 |     0.273 |       0.136 |     0.409 | p_churn   |
+| assimp/assimp                     |          21 |                964 |     0.333 |       0.095 |     0.429 | p_churn   |
+| fluent/fluent-bit                 |          21 |               3093 |     0.333 |       0.143 |     0.333 | p_model   |
 | samtools/htslib                   |          18 |                125 |     0.333 |       0.333 |     0.389 | p_churn   |
 | Blosc/c-blosc2                    |          15 |                402 |     0.867 |       0.667 |     1.000 | p_churn   |
 | bellard/quickjs                   |          14 |                 22 |     0.500 |       0.357 |     0.429 | p_model   |

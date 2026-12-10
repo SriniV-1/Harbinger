@@ -4,29 +4,32 @@ Projects: 24 · evaluation cutoffs: 19 · function-forecasts scored: 2,840,656 �
 
 Recall is measured within each project's ranking for each forecast date.
 
-|                                 |   brier |   avg_precision |   recall_top1pct |   recall_top5pct |   positives |        files |
-|:--------------------------------|--------:|----------------:|-----------------:|-----------------:|------------:|-------------:|
-| Foresight function model        |  0.0003 |          0.0063 |           0.1008 |           0.3108 |    724.0000 | 2840656.0000 |
-| Baseline: function fix history  |  0.0004 |          0.0026 |           0.1271 |           0.2942 |    724.0000 | 2840656.0000 |
-| Baseline: file fix history      |  0.0004 |          0.0015 |           0.0566 |           0.2169 |    724.0000 | 2840656.0000 |
-| Baseline: file churn            |  0.0003 |          0.0005 |           0.0525 |           0.1782 |    724.0000 | 2840656.0000 |
-| Baseline: function size (LOC)   |  0.0003 |          0.0015 |           0.0967 |           0.2831 |    724.0000 | 2840656.0000 |
-| Baseline: cyclomatic complexity |  0.0003 |          0.0012 |           0.0967 |           0.2680 |    724.0000 | 2840656.0000 |
+|                                  |   brier |   avg_precision |   recall_top1pct |   recall_top5pct |   positives |        files |
+|:---------------------------------|--------:|----------------:|-----------------:|-----------------:|------------:|-------------:|
+| Foresight function model         |  0.0003 |          0.0063 |           0.1008 |           0.3108 |    724.0000 | 2840656.0000 |
+| Baseline: function fix history   |  0.0004 |          0.0026 |           0.1008 |           0.1809 |    724.0000 | 2840656.0000 |
+| Baseline: file fix history       |  0.0004 |          0.0015 |           0.0331 |           0.1340 |    724.0000 | 2840656.0000 |
+| Baseline: file churn             |  0.0003 |          0.0005 |           0.0262 |           0.1340 |    724.0000 | 2840656.0000 |
+| Baseline: function size (LOC)    |  0.0003 |          0.0015 |           0.0967 |           0.2845 |    724.0000 | 2840656.0000 |
+| Baseline: cyclomatic complexity  |  0.0003 |          0.0012 |           0.0939 |           0.2680 |    724.0000 | 2840656.0000 |
+| Baseline: fix history, then size |  0.0004 |          0.0027 |           0.1271 |           0.2942 |    724.0000 | 2840656.0000 |
 
 ## Is the lead real? (cluster bootstrap over project-quarters, 2,000 resamples)
 
-| vs                              | top   |   recall diff | 95% CI           |   P(model better) |
-|:--------------------------------|:------|--------------:|:-----------------|------------------:|
-| Baseline: function fix history  | 1%    |        -0.026 | [-0.062, +0.005] |            +0.046 |
-| Baseline: function fix history  | 5%    |        +0.017 | [-0.038, +0.073] |            +0.710 |
-| Baseline: file fix history      | 1%    |        +0.044 | [+0.005, +0.081] |            +0.982 |
-| Baseline: file fix history      | 5%    |        +0.094 | [+0.028, +0.153] |            +0.997 |
-| Baseline: file churn            | 1%    |        +0.048 | [+0.010, +0.084] |            +0.991 |
-| Baseline: file churn            | 5%    |        +0.133 | [+0.055, +0.204] |            +0.999 |
-| Baseline: function size (LOC)   | 1%    |        +0.004 | [-0.027, +0.032] |            +0.591 |
-| Baseline: function size (LOC)   | 5%    |        +0.028 | [-0.025, +0.086] |            +0.828 |
-| Baseline: cyclomatic complexity | 1%    |        +0.004 | [-0.022, +0.031] |            +0.600 |
-| Baseline: cyclomatic complexity | 5%    |        +0.043 | [-0.006, +0.096] |            +0.956 |
+| vs                               | top   |   recall diff | 95% CI           |   P(model better) |
+|:---------------------------------|:------|--------------:|:-----------------|------------------:|
+| Baseline: function fix history   | 1%    |        +0.000 | [-0.036, +0.035] |            +0.490 |
+| Baseline: function fix history   | 5%    |        +0.130 | [+0.075, +0.186] |            +1.000 |
+| Baseline: file fix history       | 1%    |        +0.068 | [+0.027, +0.106] |            +0.999 |
+| Baseline: file fix history       | 5%    |        +0.177 | [+0.117, +0.235] |            +1.000 |
+| Baseline: file churn             | 1%    |        +0.075 | [+0.045, +0.108] |            +1.000 |
+| Baseline: file churn             | 5%    |        +0.177 | [+0.107, +0.244] |            +1.000 |
+| Baseline: function size (LOC)    | 1%    |        +0.004 | [-0.027, +0.032] |            +0.591 |
+| Baseline: function size (LOC)    | 5%    |        +0.026 | [-0.026, +0.084] |            +0.818 |
+| Baseline: cyclomatic complexity  | 1%    |        +0.007 | [-0.019, +0.034] |            +0.676 |
+| Baseline: cyclomatic complexity  | 5%    |        +0.043 | [-0.006, +0.096] |            +0.956 |
+| Baseline: fix history, then size | 1%    |        -0.026 | [-0.062, +0.005] |            +0.046 |
+| Baseline: fix history, then size | 5%    |        +0.017 | [-0.038, +0.073] |            +0.710 |
 
 ## Most important features (share of gain)
 
