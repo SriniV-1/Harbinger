@@ -68,7 +68,8 @@ def train(graphs: list[Data], n_in: int, epochs: int = 15, lr: float = 3e-3, pos
     others = [g for g in graphs if g.y.sum() == 0]
     for _ in range(epochs):
         model.train()
-        batch = useful + list(rng.choice(others, size=min(len(others), len(useful)), replace=False)) if others else useful
+        pick = rng.choice(len(others), size=min(len(others), len(useful)), replace=False) if others else []
+        batch = useful + [others[j] for j in pick]
         for i in rng.permutation(len(batch)):
             g = batch[i]
             opt.zero_grad()

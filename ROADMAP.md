@@ -30,7 +30,8 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Cluster-bootstrap CIs (resample project-quarters). Function model beats file history and churn with 95% CIs above 0, but is statistically tied with function fix history and LOC at top 1%/5%. Tuning tries (drop project features; more within-project ranks) moved top-1% by noise-level amounts
 - [ ] Effort-aware metric (recall per 1% of LOC inspected), since LOC is a strong baseline
 - [ ] Hybrid: model for functions with no fix history, history for repeat offenders
-- [ ] PyTorch Geometric (CPU) GNN over the call graph; walk-forward backtest vs LightGBM
+- [x] PyTorch Geometric (CPU) GNN over the call graph; walk-forward backtest vs LightGBM. **Negative result (v1)**: GNN top-1% recall 8.8% vs LightGBM 11.3% (CI -5.0..0.0 pts), top-5% 24.7% vs 30.0% (significantly worse). Rank-average ensemble ties LightGBM. `results/functions/gnn_summary_s0.md`
+- [ ] Graph feature propagation into LightGBM (neighbor max/mean of fix history, reachability, memory ops; 1-2 hops) — the usual fix when GBDT beats a GNN on tabular node features
 - [ ] Ablation: graph vs no graph, reachability vs none
 
 ## H3: attacker vs defender self-play
