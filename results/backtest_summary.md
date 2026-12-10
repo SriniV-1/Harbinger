@@ -1,16 +1,16 @@
 # Backtest: where will the next security fix land?
 
-Projects: 24 · evaluation cutoffs: 19 (2022-01-01 to 2026-07-01) · horizon: 90 days · file-forecasts scored: 275,026 · files that got a security fix: 533
+Projects: 24 · evaluation cutoffs: 19 (2022-01-01 to 2026-07-01) · horizon: 90 days · file-forecasts scored: 249,123 · files that got a security fix: 518
 
 ## Overall
 
 |                          |   brier |   avg_precision |   recall_top1pct |   recall_top5pct |   positives |       files |
 |:-------------------------|--------:|----------------:|-----------------:|-----------------:|------------:|------------:|
-| Foresight model          |  0.0019 |          0.0579 |           0.1520 |           0.3508 |    533.0000 | 275026.0000 |
-| Baseline: past fix count |  0.0019 |          0.0329 |           0.1332 |           0.3208 |    533.0000 | 275026.0000 |
-| Baseline: recent churn   |  0.0019 |          0.0210 |           0.1445 |           0.3546 |    533.0000 | 275026.0000 |
+| Foresight model          |  0.0020 |          0.0617 |           0.1313 |           0.3089 |    518.0000 | 249123.0000 |
+| Baseline: past fix count |  0.0021 |          0.0341 |           0.1351 |           0.3108 |    518.0000 | 249123.0000 |
+| Baseline: recent churn   |  0.0021 |          0.0213 |           0.1351 |           0.3417 |    518.0000 | 249123.0000 |
 
-Foresight had the best Brier score on 12/19 cutoffs and the best top-1% recall on 8/19.
+Foresight had the best Brier score on 13/19 cutoffs and the best top-1% recall on 2/19.
 
 Labels are OSS-Fuzz security bugs (mostly memory-safety) with a fix commit on the default branch. The feature set was chosen after comparing a small number of variants on these same cutoffs, so treat these numbers as optimistic; the sealed weekly forecasts are the unbiased test.
 
@@ -18,31 +18,31 @@ Labels are OSS-Fuzz security bugs (mostly memory-safety) with a fix commit on th
 
 |   bin |   mean_forecast |   observed_rate |          n |
 |------:|----------------:|----------------:|-----------:|
-|     0 |          0.0000 |          0.0017 | 27503.0000 |
-|     1 |          0.0001 |          0.0004 | 27503.0000 |
-|     2 |          0.0001 |          0.0001 | 27502.0000 |
-|     3 |          0.0001 |          0.0000 | 27503.0000 |
-|     4 |          0.0002 |          0.0003 | 27502.0000 |
-|     5 |          0.0002 |          0.0003 | 27503.0000 |
-|     6 |          0.0003 |          0.0006 | 27502.0000 |
-|     7 |          0.0006 |          0.0011 | 27503.0000 |
-|     8 |          0.0012 |          0.0021 | 27502.0000 |
-|     9 |          0.0147 |          0.0129 | 27503.0000 |
+|     0 |          0.0000 |          0.0021 | 24913.0000 |
+|     1 |          0.0001 |          0.0000 | 24912.0000 |
+|     2 |          0.0001 |          0.0001 | 24912.0000 |
+|     3 |          0.0001 |          0.0001 | 24912.0000 |
+|     4 |          0.0002 |          0.0002 | 24913.0000 |
+|     5 |          0.0002 |          0.0004 | 24912.0000 |
+|     6 |          0.0004 |          0.0006 | 24912.0000 |
+|     7 |          0.0006 |          0.0013 | 24912.0000 |
+|     8 |          0.0013 |          0.0028 | 24912.0000 |
+|     9 |          0.0156 |          0.0132 | 24913.0000 |
 
 ## Most important features
 
-|                  |   share of gain |
-|:-----------------|----------------:|
-| proj_sec_365     |           0.168 |
-| proj_files       |           0.131 |
-| dir_sec_decay    |           0.122 |
-| proj_commits_365 |           0.064 |
-| age_days         |           0.050 |
-| pct_sec_decay    |           0.050 |
-| days_since_last  |           0.047 |
-| n_commits_365    |           0.046 |
-| sec_decay        |           0.042 |
-| pct_age_days     |           0.038 |
+|                     |   share of gain |
+|:--------------------|----------------:|
+| proj_sec_365        |           0.154 |
+| proj_files          |           0.144 |
+| dir_sec_decay       |           0.109 |
+| proj_commits_365    |           0.074 |
+| pct_sec_decay       |           0.057 |
+| age_days            |           0.056 |
+| sec_decay           |           0.054 |
+| n_commits_365       |           0.053 |
+| days_since_last     |           0.046 |
+| pct_days_since_last |           0.038 |
 
 ## Data coverage
 
