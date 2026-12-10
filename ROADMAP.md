@@ -14,7 +14,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Candidate filter: per project, only languages that have had security fixes (drop build/release scripts such as `share/util/release.py`). Backtest: AP 0.058 -> 0.062, but top-1% recall 15.2% -> 13.1% (top 1% is now fewer files; 15 of 533 positives were in never-fixed languages and got dropped). Kept for clean live forecasts; revisit with lambdarank
 - [x] Ranking objective (LightGBM lambdarank per project) and isotonic calibration; compare in backtest. Mixed: best top-1% recall (15.1% vs 13.7% classifier) but AP 0.026 vs 0.062 and top-5% 33.8% vs 35.7%. Kept as experimental column (`with_ranker=True`); classifier stays the forecast model. Also fixed a metric bug: top-k recall now ranks within each forecast date, not pooled across dates
 - [x] Backtest report with calibration plot and per-project breakdown (`--report-only` rebuilds it from cached predictions)
-- [ ] Investigate lowest-confidence decile: model says ~0.004% but 0.21% of those files got fixed (52 files). Likely files with no history (new files); add a 'new file' feature or prior
+- [x] Investigate lowest-confidence decile: all 52 'missed' fixes were one fluent-bit commit bumping vendored `lib/onigmo`. Now dropping fix commits touching >20 files (6 of 821 commits, 395 file labels). After: bottom 20% of files had zero fixes; model top-5% recall 39.4% vs churn 38.4%, fix-count 33.8%; ranker 40.1%
 - [ ] First live sealed forecast committed by the Action on Dec 21 (needs repo Actions enabled)
 
 ## H2: function-level code graphs + GNN

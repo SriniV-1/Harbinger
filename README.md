@@ -14,12 +14,12 @@ A walk-forward backtest on 24 open-source C/C++ projects (OSS-Fuzz security bugs
 
 | Model | Average precision | Recall in top 1% of files | Recall in top 5% |
 | --- | --- | --- | --- |
-| Foresight model | **0.062** | 13.7% | **35.7%** |
-| Experimental: LambdaRank + isotonic | 0.026 | **15.1%** | 33.8% |
-| Baseline: past fix count | 0.034 | 13.1% | 31.5% |
-| Baseline: recent churn | 0.021 | 14.5% | 34.4% |
+| Foresight model | **0.058** | 15.5% | 39.4% |
+| Experimental: LambdaRank + isotonic | 0.029 | **16.2%** | **40.1%** |
+| Baseline: past fix count | 0.036 | 14.4% | 33.8% |
+| Baseline: recent churn | 0.023 | **16.2%** | 38.4% |
 
-Recall is measured within each project's ranking for each forecast date. 249,123 file-forecasts, 518 files that actually received a security fix. Candidate files are limited to languages that have had a security fix in that project. Full report with calibration plot and per-project breakdown: [results/backtest_summary.md](results/backtest_summary.md).
+Recall is measured within each project's ranking for each forecast date. 248,960 file-forecasts, 464 files that actually received a security fix. Candidate files are limited to languages that have had a security fix in that project, and bulk fix commits (more than 20 files, such as vendored-library bumps) are dropped from labels. The model's lowest-risk 20% of files received zero security fixes across all 19 forecasts. Full report with calibration plot and per-project breakdown: [results/backtest_summary.md](results/backtest_summary.md).
 
 These numbers are an honest first pass, not a victory lap: the model's lead over the churn baseline is small at the top of the ranking, and the feature set was chosen on these same cutoffs. The real test is the sealed weekly forecasts (starting December 21, 2026), published with timestamped hashes and scored as fixes land.
 
