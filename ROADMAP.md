@@ -42,7 +42,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Network emulator (`foresight/netsim/`): DMZ/workstation/server/DC zones, services with exploit and noise probabilities (`exploit_bias` hook for H2 risk), admin rights, cached-credential sessions, honey hosts and honey credentials; seeded generator
 - [x] Attackers: random (6% win), greedy (86%), BloodHound-style planner with Dijkstra over hosts+accounts and replanning (87%); a honey credential on the entry host catches the planner >80% of the time
 - [ ] PPO-trained attacker policy
-- [ ] Defender: Stackelberg decoy placement against the attacker population
+- [x] Defender: decoy placement (random, busiest, predicted next moves, Stackelberg greedy best response). 30 held-out networks: with 5 decoys, Stackelberg catches 73.9% of attacks (attacker wins 89.7% -> 22.9%) vs 12.9% random, 8.7% busiest-host, 37.9% predicted-moves. Caveat: known attacker population (`results/netsim/decoy_summary.md`)
 - [ ] Next-step forecaster trained on simulated intrusions (techniques + hosts)
 - [ ] Adaptive-attacker test: retrain attacker against the defender, measure how much catch rate holds
 
