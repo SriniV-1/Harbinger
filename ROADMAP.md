@@ -55,7 +55,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Project list from OSV (`scripts/make_project_list.py`): OSS-Fuzz alone has only 82 GitHub repos with >=10 fix commits, so the GIT (CVE) feed is added: 1,442 repos with >=10 fixes. Shard builder (`scripts/build_shard.py`) keeps repos that are >=50% C/C++ by file tree, deletes clones after use; manual sharded workflow `scale-build.yml`. Smoke test: ffmpeg 596k function-forecasts in 166 s
 - [ ] Run scale-build in Actions (needs Srini: minutes budget / public repo decision), then combine shards and backtest at scale
 - [x] Incremental caches: commit logs stored with their HEAD and extended with `old..HEAD` (full re-read if history was rewritten); parsed functions cached per blob id; both live under `.cache/`, which the weekly Action restores. fluent-bit log: 0.70 s full, 0.03 s cached
-- [ ] C++ feature/graph engine with pybind11; benchmark vs Python
+- [x] C++ engine (`engine/engine.cpp`, pybind11 + tree-sitter C API, `engine/build.sh` fetches grammar sources): output identical to the Python parser on 300 sampled real files (0 mismatches). Benchmark, radare2 snapshot (1,897 files, 30.5 MB): Python 8.1 s, engine 6.1 s serial, 2.6 s with 4 threads (engine releases the GIL while parsing). Honest note: after earlier Python optimizations, tree-sitter parsing itself is ~75% of the time, so the engine's gain is modest; real speedups come from the per-blob cache
 - [ ] Consider making the repo public for free unlimited Actions minutes (Srini decides)
 
 ## Moats (things a prompt cannot reproduce)
