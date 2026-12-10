@@ -6,3 +6,5 @@ __pycache__/
 results/dataset.csv.gz
 results/predictions.csv.gz
 *.egg-info/
+engine/build/
+foresight/code/_engine*.so

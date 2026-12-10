@@ -6,6 +6,7 @@ file that did not change between two cutoffs is parsed once.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -207,9 +208,27 @@ def blank_lone_macros(source: bytes) -> bytes:
     return _LONE_MACRO.sub(lambda m: b" " * len(m.group(0)), source)
 
 
+try:  # optional C++ engine (engine/build.sh); same output, ~10x faster
+    from . import _engine  # type: ignore[attr-defined]
+except ImportError:  # pragma: no cover - depends on local build
+    _engine = None
+
+USE_ENGINE = {"on": os.environ.get("FORESIGHT_ENGINE", "1") != "0"}
+
+
 def parse_functions(source: bytes, path: str) -> list[Function]:
     """All function definitions in one C/C++ file (empty for other languages)."""
     lang = language_for(path)
+    if lang is None:
+        return []
+    if _engine is not None and USE_ENGINE["on"]:
+        return [Function(**d) for d in _engine.parse(blank_lone_macros(source), lang)]
+    return parse_functions_py(source, path, lang)
+
+
+def parse_functions_py(source: bytes, path: str, lang: str | None = None) -> list[Function]:
+    """Pure-Python reference implementation (the engine must match it exactly)."""
+    lang = lang or language_for(path)
     if lang is None:
         return []
     tree = _parser(lang).parse(blank_lone_macros(source))
