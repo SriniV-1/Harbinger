@@ -52,7 +52,8 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 
 ## H4: scale
 
-- [ ] OSV-generated list of ~1,000 OSS-Fuzz GitHub projects, sharded across Actions jobs
+- [x] Project list from OSV (`scripts/make_project_list.py`): OSS-Fuzz alone has only 82 GitHub repos with >=10 fix commits, so the GIT (CVE) feed is added: 1,442 repos with >=10 fixes. Shard builder (`scripts/build_shard.py`) keeps repos that are >=50% C/C++ by file tree, deletes clones after use; manual sharded workflow `scale-build.yml`. Smoke test: ffmpeg 596k function-forecasts in 166 s
+- [ ] Run scale-build in Actions (needs Srini: minutes budget / public repo decision), then combine shards and backtest at scale
 - [ ] Incremental fetch and feature cache so weekly runs only touch new commits
 - [ ] C++ feature/graph engine with pybind11; benchmark vs Python
 - [ ] Consider making the repo public for free unlimited Actions minutes (Srini decides)
