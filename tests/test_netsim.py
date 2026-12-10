@@ -55,3 +55,19 @@ def test_decoys_do_not_mutate_original_network():
     n_hosts, n_acc = len(net.hosts), len(net.accounts)
     apply(net, [Decoy("cred", net.entry_hosts[0], 0), Decoy("host", 5)])
     assert len(net.hosts) == n_hosts and len(net.accounts) == n_acc
+
+
+def test_learned_attacker_features_flag_lonely_dc_credentials():
+    from foresight.netsim.defender import Decoy, apply
+    from foresight.netsim.env import Action, AttackEnv
+    from foresight.netsim.learned import action_features
+    net = generate(seed=2)
+    dc = next(h.id for h in net.hosts if h.zone == "dc")
+    e = net.entry_hosts[0]
+    dnet = apply(net, [Decoy("cred", e, dc)])
+    env = AttackEnv(dnet)
+    s = env.reset(e)
+    decoy_id = len(dnet.accounts) - 1
+    s.creds.add(decoy_id)
+    f = action_features(env, s, [Action("login", dc, decoy_id)])[0]
+    assert f[14] == 1.0 and f[15] == 1.0   # claims DC rights without being DA; one cached session
