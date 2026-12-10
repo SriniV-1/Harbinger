@@ -6,12 +6,15 @@ file that did not change between two cutoffs is parsed once.
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from functools import lru_cache
 
 import tree_sitter_c
 import tree_sitter_cpp
 from tree_sitter import Language, Node, Parser
+
+PARSER_VERSION = 2  # bump when parsing changes; invalidates blob caches
 
 C_EXT = {".c"}
 CPP_EXT = {".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".hxx", ".inc", ".ipp"}
@@ -191,12 +194,25 @@ def _record(fn: Node) -> Function | None:
     )
 
 
+_LONE_MACRO = re.compile(rb"^[ \t]*[A-Z_][A-Z0-9_]{2,}[ \t]*(\(\))?;?[ \t]*$", re.MULTILINE)
+
+
+def blank_lone_macros(source: bytes) -> bytes:
+    """Blank lines holding only an ALL_CAPS macro (NS_ENTER, G_BEGIN_DECLS, export macros).
+
+    Without a preprocessor, tree-sitter reads `NS_ENTER namespace { ... }` as one
+    giant function and loses everything inside. Blanking keeps byte offsets and
+    line numbers unchanged.
+    """
+    return _LONE_MACRO.sub(lambda m: b" " * len(m.group(0)), source)
+
+
 def parse_functions(source: bytes, path: str) -> list[Function]:
     """All function definitions in one C/C++ file (empty for other languages)."""
     lang = language_for(path)
     if lang is None:
         return []
-    tree = _parser(lang).parse(source)
+    tree = _parser(lang).parse(blank_lone_macros(source))
     out = []
     stack = [tree.root_node]
     while stack:
@@ -205,7 +221,7 @@ def parse_functions(source: bytes, path: str) -> list[Function]:
             rec = _record(n)
             if rec is not None:
                 out.append(rec)
-            continue  # nested definitions (local classes, lambdas) are counted in the parent
+                continue  # nested definitions (local classes, lambdas) are counted in the parent
         stack.extend(reversed(n.children))
     out.sort(key=lambda f: f.start)
     return out

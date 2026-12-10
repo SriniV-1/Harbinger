@@ -44,3 +44,27 @@ def test_cpp_scopes_and_methods():
 
 def test_non_c_file_ignored():
     assert parse_functions(b"def f(): pass", "x.py") == []
+
+
+def test_namespace_enter_macro_does_not_swallow_file():
+    src = b"""#include <x.h>
+LIB_NAMESPACE_ENTER
+
+namespace {
+static bool readPart(int a) { return helper(a); }
+}
+
+bool check(const char* f) { return readPart(1); }
+LIB_NAMESPACE_EXIT
+"""
+    names = {f.name: f for f in parse_functions(src, "src/check.cpp")}
+    assert "readPart" in names and "check" in names
+    assert names["check"].start == 8
+
+
+def test_harness_paths():
+    from foresight.code.inventory import _vendored, is_harness_path
+    assert is_harness_path("examples/llvmfuzz.c") and not _vendored("examples/llvmfuzz.c")
+    assert is_harness_path("src/test/OpenEXRFuzzTest/oss-fuzz/x.cc")
+    assert _vendored("third_party/zlib/fuzz/f.c")
+    assert not is_harness_path("src/parse.c")

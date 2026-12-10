@@ -16,8 +16,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..data.git_history import EXCLUDED_DIR_PARTS, is_source_file
-from .parse import Function, language_for, parse_functions
+from ..data.git_history import is_source_file
+from .parse import PARSER_VERSION, Function, language_for, parse_functions
 
 MAX_BLOB_BYTES = 2_000_000  # skip generated monsters (amalgamations, tables)
 
@@ -60,9 +60,11 @@ def tree_blobs(repo_dir: Path, commit: str, include_harnesses: bool = False) -> 
     return pd.DataFrame(rows, columns=["path", "blob", "is_harness_file"])
 
 
+VENDOR_PARTS = {"third_party", "thirdparty", "3rdparty", "vendor", "external"}
+
+
 def _vendored(path: str) -> bool:
-    vendor = EXCLUDED_DIR_PARTS - FUZZ_PARTS - {"test", "tests", "testing"}
-    return any(x.lower() in vendor for x in path.split("/")[:-1])
+    return any(x.lower() in VENDOR_PARTS for x in path.split("/")[:-1])
 
 
 def fetch_blobs(repo_dir: Path, oids: list[str]) -> None:
@@ -105,7 +107,9 @@ class BlobCache:
         self.path = path
         self.data: dict[str, list[Function]] = {}
         if path.exists():
-            self.data = pickle.loads(path.read_bytes())
+            stored = pickle.loads(path.read_bytes())
+            if isinstance(stored, dict) and stored.get("__version__") == PARSER_VERSION:
+                self.data = stored["blobs"]
         self.dirty = False
 
     def missing(self, oids) -> list[str]:
@@ -119,7 +123,8 @@ class BlobCache:
         if self.dirty:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".tmp")
-            tmp.write_bytes(pickle.dumps(self.data, protocol=pickle.HIGHEST_PROTOCOL))
+            payload = {"__version__": PARSER_VERSION, "blobs": self.data}
+            tmp.write_bytes(pickle.dumps(payload, protocol=pickle.HIGHEST_PROTOCOL))
             tmp.replace(self.path)
             self.dirty = False
 
@@ -136,7 +141,15 @@ def function_inventory(
 
     With include_harnesses, fuzz-harness files are added with is_harness_file=True.
     """
-    files = tree_blobs(repo_dir, commit, include_harnesses)
+    return inventory_of_files(repo_dir, tree_blobs(repo_dir, commit, include_harnesses), cache, batch, workers)
+
+
+def inventory_of_files(
+    repo_dir: Path, files: pd.DataFrame, cache: BlobCache, batch: int = 2000, workers: int | None = None
+) -> pd.DataFrame:
+    """Parse the listed blobs (columns path, blob, is_harness_file) into function rows."""
+    if files.empty:
+        return pd.DataFrame()
     todo = files[files["blob"].isin(cache.missing(files["blob"].unique()))].drop_duplicates("blob")
     for i in range(0, len(todo), batch):
         chunk = todo.iloc[i: i + batch]
