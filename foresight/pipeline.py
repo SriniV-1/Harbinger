@@ -11,6 +11,7 @@ import pandas as pd
 import yaml
 
 from .data.git_history import clone_or_update, commit_log, files_at, is_source_file
+from .forecast.candidates import filter_candidates
 from .data.osv import download_ecosystem, load_fixes, normalize_repo
 from .forecast.features import build_features
 
@@ -78,7 +79,7 @@ def features_for(projects: list[Project], cutoffs: list[pd.Timestamp], horizon: 
     frames = []
     for p in projects:
         for t in cutoffs:
-            f = build_features(p.log, p.fixes, files_at(p.repo_dir, t), t, horizon)
+            f = build_features(p.log, p.fixes, filter_candidates(files_at(p.repo_dir, t), p.fixes, t), t, horizon)
             if not f.empty:
                 frames.append(f.assign(project=p.name, cutoff=t))
     return pd.concat(frames, ignore_index=True)
