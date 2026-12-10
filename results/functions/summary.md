@@ -13,6 +13,21 @@ Recall is measured within each project's ranking for each forecast date.
 | Baseline: function size (LOC)   |  0.0003 |          0.0015 |           0.0967 |           0.2831 |    724.0000 | 2840656.0000 |
 | Baseline: cyclomatic complexity |  0.0003 |          0.0012 |           0.0967 |           0.2680 |    724.0000 | 2840656.0000 |
 
+## Is the lead real? (cluster bootstrap over project-quarters, 2,000 resamples)
+
+| vs                              | top   |   recall diff | 95% CI           |   P(model better) |
+|:--------------------------------|:------|--------------:|:-----------------|------------------:|
+| Baseline: function fix history  | 1%    |        -0.014 | [-0.053, +0.020] |            +0.212 |
+| Baseline: function fix history  | 5%    |        +0.006 | [-0.048, +0.059] |            +0.576 |
+| Baseline: file fix history      | 1%    |        +0.057 | [+0.016, +0.094] |            +0.994 |
+| Baseline: file fix history      | 5%    |        +0.083 | [+0.011, +0.145] |            +0.992 |
+| Baseline: file churn            | 1%    |        +0.061 | [+0.023, +0.097] |            +0.998 |
+| Baseline: file churn            | 5%    |        +0.122 | [+0.044, +0.194] |            +0.999 |
+| Baseline: function size (LOC)   | 1%    |        +0.017 | [-0.016, +0.049] |            +0.822 |
+| Baseline: function size (LOC)   | 5%    |        +0.017 | [-0.030, +0.070] |            +0.732 |
+| Baseline: cyclomatic complexity | 1%    |        +0.017 | [-0.013, +0.050] |            +0.846 |
+| Baseline: cyclomatic complexity | 5%    |        +0.032 | [-0.014, +0.081] |            +0.914 |
+
 ## Most important features (share of gain)
 
 |                       |   share |

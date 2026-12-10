@@ -44,3 +44,31 @@ def calibration_table(df: pd.DataFrame, prob_col: str, bins: int = 10) -> pd.Dat
         .groupby("bin")
         .agg(mean_forecast=(prob_col, "mean"), observed_rate=("label", "mean"), n=("label", "size"))
     )
+
+
+def topk_hits(df: pd.DataFrame, score_col: str, frac: float) -> pd.DataFrame:
+    """Per (project, cutoff) group: positives in the top `frac` by score, and all positives."""
+    keys = ["project", "cutoff"] if "cutoff" in df.columns else ["project"]
+    rows = []
+    for key, g in df.groupby(keys):
+        k = max(1, int(np.ceil(frac * len(g))))
+        rows.append((key, int(g.nlargest(k, score_col)["label"].sum()), int(g["label"].sum())))
+    return pd.DataFrame(rows, columns=["group", "hits", "positives"])
+
+
+def bootstrap_recall_diff(
+    df: pd.DataFrame, a: str, b: str, frac: float = 0.01, n: int = 2000, seed: int = 0
+) -> dict[str, float]:
+    """Top-`frac` recall of `a` minus `b`, with a 95% interval from resampling
+    (project, cutoff) groups. Groups, not files, are the independent units: files
+    in one forecast share a codebase and a quarter."""
+    ha, hb = topk_hits(df, a, frac), topk_hits(df, b, frac)
+    pos = ha["positives"].to_numpy()
+    da, db = ha["hits"].to_numpy(), hb["hits"].to_numpy()
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(pos), size=(n, len(pos)))
+    tot = pos[idx].sum(axis=1)
+    diffs = (da[idx].sum(axis=1) - db[idx].sum(axis=1)) / np.maximum(tot, 1)
+    point = (da.sum() - db.sum()) / max(pos.sum(), 1)
+    lo, hi = np.percentile(diffs, [2.5, 97.5])
+    return {"diff": point, "ci_low": lo, "ci_high": hi, "p_a_better": float((diffs > 0).mean())}

@@ -39,3 +39,20 @@ def test_recall_ranks_within_each_forecast():
         "label": [0] * 199 + [1],
     })
     assert recall_at_top(df, "p", 0.01) == 1.0
+
+
+def test_bootstrap_diff_detects_clear_winner():
+    import numpy as np
+    import pandas as pd
+    from foresight.forecast.metrics import bootstrap_recall_diff
+    rng = np.random.default_rng(0)
+    rows = []
+    for g in range(40):
+        lab = np.zeros(100, dtype=int)
+        lab[:2] = 1
+        good = lab + rng.random(100) * 0.5   # positives always on top
+        bad = rng.random(100)
+        rows.append(pd.DataFrame({"project": "p", "cutoff": g, "label": lab, "good": good, "bad": bad}))
+    df = pd.concat(rows)
+    r = bootstrap_recall_diff(df, "good", "bad", frac=0.02, n=500)
+    assert r["diff"] > 0.8 and r["ci_low"] > 0.5 and r["p_a_better"] == 1.0
