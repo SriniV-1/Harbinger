@@ -1,0 +1,91 @@
+"""Shared data pipeline: config -> OSV fixes -> per-project history and features."""
+
+from __future__ import annotations
+
+import hashlib
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
+import yaml
+
+from .data.git_history import clone_or_update, commit_log, files_at, is_source_file
+from .data.osv import download_ecosystem, load_fixes, normalize_repo
+from .forecast.features import build_features
+
+
+@dataclass
+class Project:
+    name: str
+    url: str
+    repo_dir: Path
+    log: pd.DataFrame     # sha, ts, author, file
+    fixes: pd.DataFrame   # sha, fix_ts, known_ts, file (source files only)
+    head: str             # commit the history was read at
+    osv_fixes: int
+    matched_fixes: int
+
+
+def sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def load_config(path: str | Path) -> dict:
+    return yaml.safe_load(Path(path).read_text())
+
+
+def load_fix_table(cfg: dict, cache: Path, refresh: bool = False) -> tuple[pd.DataFrame, Path]:
+    """All OSV fix commits for the configured ecosystem, with publish dates."""
+    zip_path = cache / "osv" / f"{cfg['ecosystem']}.zip"
+    if refresh and zip_path.exists():
+        zip_path.unlink()
+    zip_path = download_ecosystem(cfg["ecosystem"], cache / "osv")
+    df = pd.DataFrame([r.__dict__ for r in load_fixes(zip_path, cfg["ecosystem"])])
+    df["published"] = pd.to_datetime(df["published"], utc=True, format="ISO8601")
+    return df, zip_path
+
+
+def load_project(url: str, fix_table: pd.DataFrame, cache: Path) -> Project:
+    repo_dir = clone_or_update(url, cache / "repos")
+    log = commit_log(repo_dir)
+    src = log[log["file"].map(is_source_file)]
+    osv = fix_table[fix_table["repo"] == normalize_repo(url)]
+    matched = osv.merge(src, left_on="commit", right_on="sha", how="inner")
+    fixes = (
+        matched.assign(fix_ts=matched["ts"], known_ts=matched[["ts", "published"]].max(axis=1))
+        .groupby(["sha", "file"], as_index=False)
+        .agg(fix_ts=("fix_ts", "min"), known_ts=("known_ts", "min"))
+    )
+    head = log["sha"].iloc[0] if len(log) else ""
+    return Project(
+        name=url.split("github.com/")[-1], url=url, repo_dir=repo_dir, log=log, fixes=fixes,
+        head=head, osv_fixes=osv["commit"].nunique(), matched_fixes=matched["commit"].nunique(),
+    )
+
+
+def load_projects(cfg: dict, fix_table: pd.DataFrame, cache: Path, workers: int = 4) -> list[Project]:
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(lambda u: load_project(u, fix_table, cache), cfg["projects"]))
+
+
+def features_for(projects: list[Project], cutoffs: list[pd.Timestamp], horizon: int) -> pd.DataFrame:
+    """Feature rows for every project at every cutoff."""
+    frames = []
+    for p in projects:
+        for t in cutoffs:
+            f = build_features(p.log, p.fixes, files_at(p.repo_dir, t), t, horizon)
+            if not f.empty:
+                frames.append(f.assign(project=p.name, cutoff=t))
+    return pd.concat(frames, ignore_index=True)
+
+
+def quarterly_cutoffs(start: str, end: pd.Timestamp | str, step_months: int = 3) -> list[pd.Timestamp]:
+    end = pd.Timestamp(end)
+    if end.tzinfo is not None:
+        end = end.tz_convert("UTC").tz_localize(None)
+    return list(pd.date_range(start, end, freq=f"{step_months}MS", tz="UTC"))

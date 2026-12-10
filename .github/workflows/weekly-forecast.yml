@@ -1,0 +1,41 @@
+name: Weekly sealed forecast
+
+on:
+  schedule:
+    - cron: "0 12 * * 1"   # Mondays 12:00 UTC (7 AM Eastern)
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: pip install -e . opentimestamps-client
+      - name: Cache clones
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: foresight-cache-${{ github.run_id }}
+          restore-keys: foresight-cache-
+      - name: Make and seal forecast
+        run: python scripts/make_forecast.py
+      - name: Upgrade earlier timestamp proofs
+        run: |
+          for f in forecasts/*/manifest.json.ots; do ots upgrade "$f" || true; done
+      - name: Score closed forecasts
+        run: python scripts/score_forecasts.py
+      - name: Commit
+        run: |
+          git config user.name "foresight-bot"
+          git config user.email "foresight-bot@users.noreply.github.com"
+          git add forecasts
+          git commit -m "Sealed forecast $(date -u +%F)" || echo "nothing to commit"
+          git push

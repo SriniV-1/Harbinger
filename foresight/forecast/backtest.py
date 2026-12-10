@@ -35,6 +35,16 @@ def _model(seed: int) -> LGBMClassifier:
     )
 
 
+def fit_predict(train: pd.DataFrame, test: pd.DataFrame, seed: int = 0) -> pd.DataFrame:
+    """Train the model and both baselines on `train`; add their probabilities to `test`."""
+    test = test.copy()
+    for name, cols in BASELINES.items():
+        test[name] = _logit_baseline(train, test, cols)
+    clf = _model(seed).fit(train[FEATURE_COLUMNS], train["label"])
+    test["p_model"] = clf.predict_proba(test[FEATURE_COLUMNS])[:, 1]
+    return test
+
+
 def walk_forward(
     dataset: pd.DataFrame,
     horizon_days: int = 90,
@@ -50,13 +60,10 @@ def walk_forward(
         if len(train_cutoffs) < min_train_cutoffs:
             continue
         train = dataset[dataset["cutoff"].isin(train_cutoffs)]
-        test = dataset[dataset["cutoff"] == t].copy()
+        test = dataset[dataset["cutoff"] == t]
         if train["label"].sum() < 20 or test.empty:
             continue
-        for name, cols in BASELINES.items():
-            test[name] = _logit_baseline(train, test, cols)
-        clf = _model(seed).fit(train[FEATURE_COLUMNS], train["label"])
-        test["p_model"] = clf.predict_proba(test[FEATURE_COLUMNS])[:, 1]
+        test = fit_predict(train, test, seed)
         test["n_train_cutoffs"] = len(train_cutoffs)
         outputs.append(test)
     return pd.concat(outputs, ignore_index=True) if outputs else pd.DataFrame()
