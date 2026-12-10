@@ -40,6 +40,20 @@ def project_index(oss_repo: Path, commit: str) -> dict[str, list[str]]:
     return index
 
 
+def lookup(index: dict[str, list[str]], project_url: str) -> list[str]:
+    """oss-fuzz project names for a repo URL.
+
+    Exact match first; otherwise a unique match on the repository name, which
+    covers organisation moves (radare/radare2 -> radareorg/radare2).
+    """
+    url = normalize_repo(project_url)
+    if url in index:
+        return index[url]
+    name = url.rstrip("/").rsplit("/", 1)[-1]
+    hits = [k for k in index if k.rstrip("/").rsplit("/", 1)[-1] == name]
+    return index[hits[0]] if len(hits) == 1 else []
+
+
 def external_harnesses(
     oss_repo: Path, project_url: str, cutoff: pd.Timestamp, cache: BlobCache,
     index: dict[str, list[str]] | None = None,
@@ -49,7 +63,7 @@ def external_harnesses(
     if not commit:
         return pd.DataFrame()
     index = index if index is not None else project_index(oss_repo, commit)
-    names = index.get(normalize_repo(project_url), [])
+    names = lookup(index, project_url)
     rows = []
     for name in names:
         out = _git(oss_repo, "ls-tree", "-r", commit, f"projects/{name}/").decode("utf-8", "replace")
