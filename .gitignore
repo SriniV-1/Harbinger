@@ -5,3 +5,4 @@ __pycache__/
 .pytest_cache/
 results/dataset.csv.gz
 results/predictions.csv.gz
+*.egg-info/
