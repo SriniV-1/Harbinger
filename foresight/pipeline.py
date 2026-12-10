@@ -51,7 +51,21 @@ def load_fix_table(cfg: dict, cache: Path, refresh: bool = False) -> tuple[pd.Da
     return df, zip_path
 
 
-def load_project(url: str, fix_table: pd.DataFrame, cache: Path) -> Project:
+MAX_FIX_FILES = 20  # fix commits touching more source files are bulk updates (vendored libs, reformatting)
+
+
+def drop_bulk_fixes(fixes: pd.DataFrame, max_files: int = MAX_FIX_FILES) -> pd.DataFrame:
+    """Remove fix commits that touch more than `max_files` source files.
+
+    0.7% of fix commits (6 of 821 in the 24-project set) touch 23-133 files each,
+    e.g. a vendored-library bump, and would contribute 395 file labels, about a
+    quarter of all labels. They say nothing about where the bug was.
+    """
+    sizes = fixes.groupby("sha")["file"].transform("size")
+    return fixes[sizes <= max_files].reset_index(drop=True)
+
+
+def load_project(url: str, fix_table: pd.DataFrame, cache: Path, max_fix_files: int = MAX_FIX_FILES) -> Project:
     repo_dir = clone_or_update(url, cache / "repos")
     log = commit_log(repo_dir)
     src = log[log["file"].map(is_source_file)]
@@ -62,6 +76,7 @@ def load_project(url: str, fix_table: pd.DataFrame, cache: Path) -> Project:
         .groupby(["sha", "file"], as_index=False)
         .agg(fix_ts=("fix_ts", "min"), known_ts=("known_ts", "min"))
     )
+    fixes = drop_bulk_fixes(fixes, max_fix_files)
     head = log["sha"].iloc[0] if len(log) else ""
     return Project(
         name=url.split("github.com/")[-1], url=url, repo_dir=repo_dir, log=log, fixes=fixes,
