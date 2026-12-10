@@ -70,13 +70,49 @@ def topk_hits(df: pd.DataFrame, score_col: str, frac: float) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["group", "hits", "positives"])
 
 
+def _effort_top(g: pd.DataFrame, score_col: str, frac: float, effort_col: str) -> pd.DataFrame:
+    """Rows a reviewer reads, in score order, before spending `frac` of the group's
+    total effort (e.g. lines of code). Always reads at least the first row."""
+    u = np.random.default_rng(TIEBREAK_SEED + len(g)).random(len(g))
+    order = np.lexsort((u, -g[score_col].to_numpy()))
+    cost = np.maximum(g[effort_col].to_numpy(float)[order], 0)
+    budget = frac * cost.sum()
+    n = max(1, int(np.searchsorted(np.cumsum(cost), budget, side="right")))
+    return g.iloc[order[:n]]
+
+
+def effort_hits(df: pd.DataFrame, score_col: str, frac: float, effort_col: str = "loc") -> pd.DataFrame:
+    """Per (project, cutoff) group: positives found within `frac` of the code by
+    `effort_col`, and all positives."""
+    keys = ["project", "cutoff"] if "cutoff" in df.columns else ["project"]
+    rows = []
+    for key, g in df.groupby(keys):
+        top = _effort_top(g, score_col, frac, effort_col)
+        rows.append((key, int(top["label"].sum()), int(g["label"].sum())))
+    return pd.DataFrame(rows, columns=["group", "hits", "positives"])
+
+
+def recall_at_effort(df: pd.DataFrame, score_col: str, frac: float, effort_col: str = "loc") -> float:
+    """Share of positives found after reading `frac` of each project's lines of
+    code in score order. Unlike top-k recall, ranking big functions first is not
+    free: they spend the review budget faster."""
+    h = effort_hits(df, score_col, frac, effort_col)
+    tot = h["positives"].sum()
+    return h["hits"].sum() / tot if tot else float("nan")
+
+
 def bootstrap_recall_diff(
-    df: pd.DataFrame, a: str, b: str, frac: float = 0.01, n: int = 2000, seed: int = 0
+    df: pd.DataFrame, a: str, b: str, frac: float = 0.01, n: int = 2000, seed: int = 0,
+    effort_col: str | None = None,
 ) -> dict[str, float]:
     """Top-`frac` recall of `a` minus `b`, with a 95% interval from resampling
     (project, cutoff) groups. Groups, not files, are the independent units: files
-    in one forecast share a codebase and a quarter."""
-    ha, hb = topk_hits(df, a, frac), topk_hits(df, b, frac)
+    in one forecast share a codebase and a quarter. With `effort_col`, `frac` is a
+    share of that effort (e.g. lines read) instead of a share of rows."""
+    if effort_col:
+        ha, hb = effort_hits(df, a, frac, effort_col), effort_hits(df, b, frac, effort_col)
+    else:
+        ha, hb = topk_hits(df, a, frac), topk_hits(df, b, frac)
     pos = ha["positives"].to_numpy()
     da, db = ha["hits"].to_numpy(), hb["hits"].to_numpy()
     rng = np.random.default_rng(seed)

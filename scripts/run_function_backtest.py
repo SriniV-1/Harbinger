@@ -33,7 +33,7 @@ from foresight.forecast.features import build_features  # noqa: E402
 from foresight.forecast.function_features import (  # noqa: E402
     FUNCTION_FEATURES, build_function_features, function_fix_table,
 )
-from foresight.forecast.metrics import bootstrap_recall_diff, score  # noqa: E402
+from foresight.forecast.metrics import bootstrap_recall_diff, recall_at_effort, score  # noqa: E402
 from foresight.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs  # noqa: E402
 
 BASELINES = {
@@ -154,9 +154,42 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
         test["p_histsize"] = test["p_fnhist"] + 1e-9 * np.log1p(test["loc"].to_numpy(float))
         clf = _lgbm(seed).fit(tr[features], tr["label"], sample_weight=w)
         test["p_model"] = clf.predict_proba(test[features])[:, 1]
-        outs.append(test.drop(columns=features))
+        outs.append(test.drop(columns=[f for f in features if f != "loc"]))
         print(f"  {t.date()} train={len(tr):,} test={len(test):,} pos={int(test['label'].sum())}", flush=True)
     return pd.concat(outs, ignore_index=True)
+
+
+EFFORT_FRACS = (0.01, 0.05, 0.20)
+
+
+def attach_loc(preds: pd.DataFrame, data: pd.DataFrame) -> pd.DataFrame:
+    """Recover `loc` for predictions saved without it. walk_forward keeps each
+    test cutoff's rows in dataset order, so the rows line up one to one."""
+    src = pd.concat([data[data["cutoff"] == t] for t in preds["cutoff"].unique()], ignore_index=True)
+    assert len(src) == len(preds)
+    assert (src["path"].to_numpy() == preds["path"].to_numpy()).all()
+    assert (src["name"].to_numpy() == preds["name"].to_numpy()).all()
+    return preds.assign(loc=src["loc"].to_numpy())
+
+
+def effort_tables(preds: pd.DataFrame, cols: list[str]):
+    loc = np.maximum(preds["loc"].to_numpy(float), 1)
+    p = preds.copy()
+    p["p_model_density"] = p["p_model"] / loc
+    p["p_fnhist_density"] = p["p_fnhist"] / loc
+    names = {**NAMES, "p_model_density": "Foresight per line", "p_fnhist_density": "Fix history per line"}
+    all_cols = [*cols, "p_model_density", "p_fnhist_density"]
+    table = pd.DataFrame(
+        {names[c]: {f"recall @ {f:.0%} of lines": recall_at_effort(p, c, f) for f in EFFORT_FRACS} for c in all_cols}
+    ).T
+    rows = []
+    for a in ("p_model", "p_model_density"):
+        for b in ("p_fnhist", "p_fnhist_density", "p_histsize", "p_size"):
+            for f in (0.05, 0.20):
+                r = bootstrap_recall_diff(p, a, b, f, effort_col="loc")
+                rows.append({"model": names[a], "vs": names[b], "lines read": f"{f:.0%}", "recall diff": r["diff"],
+                             "95% CI": f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}]", "P(model better)": r["p_a_better"]})
+    return table, pd.DataFrame(rows)
 
 
 def main():
@@ -213,6 +246,8 @@ def main():
     pred_path = cache / "fdata" / f"predictions{tag}.pkl"
     if args.report_only and pred_path.exists():
         preds = pd.read_pickle(pred_path)
+        if "loc" not in preds.columns:  # predictions saved before loc was kept
+            preds = attach_loc(preds, data)
     else:
         preds = walk_forward(data, horizon, features=features)
         preds.to_pickle(pred_path)
@@ -226,6 +261,7 @@ def main():
                             "95% CI": f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}]",
                             "P(model better)": r["p_a_better"]})
     ci = pd.DataFrame(ci_rows)
+    effort, effort_ci = effort_tables(preds, cols)
     clf = _lgbm(0).fit(data[features], data["label"])
     imp = pd.Series(clf.booster_.feature_importance("gain"), index=features)
     imp = (imp / imp.sum()).sort_values(ascending=False).head(15)
@@ -237,6 +273,12 @@ def main():
         overall.to_markdown(floatfmt=".4f"), "",
         "## Is the lead real? (cluster bootstrap over project-quarters, 2,000 resamples)", "",
         ci.to_markdown(index=False, floatfmt="+.3f"), "",
+        "## Effort-aware: share of fixed functions found after reading X% of the code", "",
+        "A reviewer reads functions in ranked order until a budget of lines is spent. "
+        "Ranking big functions first is no longer free. 'per line' variants rank by "
+        "forecast divided by function length.", "",
+        effort.to_markdown(floatfmt=".3f"), "",
+        effort_ci.to_markdown(index=False, floatfmt="+.3f"), "",
         "## Most important features (share of gain)", "",
         imp.rename("share").to_frame().to_markdown(floatfmt=".3f"), "",
     ]
