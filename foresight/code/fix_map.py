@@ -29,11 +29,10 @@ class FileChange:
     new_blob: str
     old_lines: set[int] = field(default_factory=set)
     new_lines: set[int] = field(default_factory=set)
+    old_points: set[int] = field(default_factory=set)   # insertion after line N (no old line changed)
+    new_points: set[int] = field(default_factory=set)   # deletion after line N (no new line changed)
 
 
-def _ranges(start: int, count: int) -> set[int]:
-    # count == 0 is a pure insertion/deletion point: attribute it to that line
-    return set(range(start, start + max(count, 1)))
 
 
 def commit_changes(repo_dir: Path, sha: str) -> list[FileChange]:
@@ -59,12 +58,22 @@ def _hunks(repo_dir: Path, sha: str, change: FileChange) -> None:
     diff = _git(repo_dir, "diff", "-U0", "--no-color", "--no-ext-diff", change.old_blob, change.new_blob)
     for m in _HUNK.finditer(diff):
         os_, oc, ns, nc = m.group(1), m.group(2), m.group(3), m.group(4)
-        change.old_lines |= _ranges(int(os_), int(oc) if oc is not None else 1)
-        change.new_lines |= _ranges(int(ns), int(nc) if nc is not None else 1)
+        for start, count, lines, points in (
+            (int(os_), int(oc) if oc is not None else 1, change.old_lines, change.old_points),
+            (int(ns), int(nc) if nc is not None else 1, change.new_lines, change.new_points),
+        ):
+            if count:
+                lines.update(range(start, start + count))
+            else:
+                points.add(start)
 
 
-def _touched(fns, lines: set[int]) -> set[str]:
-    return {f.name for f in fns if any(f.start <= ln <= f.end for ln in lines)}
+def _touched(fns, lines: set[int], points: set[int]) -> set[str]:
+    """Functions containing a changed line, or with an insertion strictly inside them."""
+    return {
+        f.name for f in fns
+        if any(f.start <= ln <= f.end for ln in lines) or any(f.start <= pt < f.end for pt in points)
+    }
 
 
 def map_fixes(repo_dir: Path, shas: list[str], cache: BlobCache) -> pd.DataFrame:
@@ -86,8 +95,8 @@ def map_fixes(repo_dir: Path, shas: list[str], cache: BlobCache) -> pd.DataFrame
     for sha, chs in per_commit.items():
         for c in chs:
             _hunks(repo_dir, sha, c)
-            old = _touched(cache.data.get(c.old_blob, []), c.old_lines)
-            new = _touched(cache.data.get(c.new_blob, []), c.new_lines)
+            old = _touched(cache.data.get(c.old_blob, []), c.old_lines, c.old_points)
+            new = _touched(cache.data.get(c.new_blob, []), c.new_lines, c.new_points)
             for name in old | new:
                 side = "both" if name in old and name in new else ("old" if name in old else "new")
                 rows.append((sha, c.path, name, side))
