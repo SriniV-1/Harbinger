@@ -12,7 +12,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Sealed weekly forecast: manifest hashes, OpenTimestamps proof, scorer, scoreboard, weekly GitHub Action
 - [x] Map fix commits to the C/C++ functions they changed (`foresight/data/functions.py`, git `diff=cpp` hunk headers). Early check: in gpac, 8 of 25 fixes touched a function fixed before; harfbuzz header-heavy C++ only resolves 17 of 86 fixes, so needs a real parser
 - [x] Candidate filter: per project, only languages that have had security fixes (drop build/release scripts such as `share/util/release.py`). Backtest: AP 0.058 -> 0.062, but top-1% recall 15.2% -> 13.1% (top 1% is now fewer files; 15 of 533 positives were in never-fixed languages and got dropped). Kept for clean live forecasts; revisit with lambdarank
-- [ ] Ranking objective (LightGBM lambdarank per project) and isotonic calibration; compare in backtest
+- [x] Ranking objective (LightGBM lambdarank per project) and isotonic calibration; compare in backtest. **Negative result**: AP 0.026 vs 0.062 (classifier), top-1% recall 11.4% vs 13.1%, top-5% 29.3% vs 30.9%. Kept behind `walk_forward(with_ranker=True)`; classifier stays. Likely cause: few positives per group (most project-quarters have 0-3), so pairwise gradients are sparse
 - [ ] Backtest report with calibration plot and per-project breakdown
 - [ ] First live sealed forecast committed by the Action on Dec 21 (needs repo Actions enabled)
 
