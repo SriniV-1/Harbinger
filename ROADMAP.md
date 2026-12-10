@@ -24,8 +24,9 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Reachability features: distance from `LLVMFuzzerTestOneInput`, entries reaching, fan-in/out, PageRank. 17 of 24 projects ship in-repo harnesses (13-63% of functions reachable at 2025-01-01)
 - [x] Harnesses from google/oss-fuzz `projects/<name>/` (matched by `main_repo`, read at the oss-fuzz commit before each cutoff). Fixed macro-swallowed files (`NS_ENTER namespace {...}` parsed as one function; openexr went 0% -> 27% reachable). Now 21 of 24 projects have harnesses
 - [ ] Remaining harness sources: curl (curl/curl-fuzzer repo), wolfssl (wolfSSL/oss-fuzz-targets?), gpac (gpac/testsuite submodule); radare2 main_repo is radareorg/radare2 (add URL aliases)
-- [ ] Complexity (lizard), recent refactors, author tenure per function
-- [ ] Function-level labels from fix hunks; function-level LightGBM baseline
+- [x] Complexity per function (cyclomatic, nesting, loops) from tree-sitter instead of lizard
+- [x] Function-level labels: `foresight/code/fix_map.py` parses pre/post-fix blobs and marks functions overlapping changed lines. 793 of 821 fix commits (96.6%) map to functions (harfbuzz 83/86, was 17/86 with hunk headers)
+- [ ] Function-level dataset (inventory + graph + file features + function fix history) and LightGBM baseline, walk-forward
 - [ ] PyTorch Geometric (CPU) GNN over the call graph; walk-forward backtest vs LightGBM
 - [ ] Ablation: graph vs no graph, reachability vs none
 
