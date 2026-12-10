@@ -39,8 +39,9 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 
 ## H3: attacker vs defender self-play
 
-- [ ] Network emulator: hosts, accounts, creds, services, vulns (seeded from H2 risk), AD-style trust edges, deterministic seeds
-- [ ] Attackers: shortest path, heuristic, PPO-trained policy
+- [x] Network emulator (`foresight/netsim/`): DMZ/workstation/server/DC zones, services with exploit and noise probabilities (`exploit_bias` hook for H2 risk), admin rights, cached-credential sessions, honey hosts and honey credentials; seeded generator
+- [x] Attackers: random (6% win), greedy (86%), BloodHound-style planner with Dijkstra over hosts+accounts and replanning (87%); a honey credential on the entry host catches the planner >80% of the time
+- [ ] PPO-trained attacker policy
 - [ ] Defender: Stackelberg decoy placement against the attacker population
 - [ ] Next-step forecaster trained on simulated intrusions (techniques + hosts)
 - [ ] Adaptive-attacker test: retrain attacker against the defender, measure how much catch rate holds
