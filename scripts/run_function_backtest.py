@@ -23,7 +23,7 @@ from sklearn.linear_model import LogisticRegression
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from foresight.code.fix_map import map_fixes  # noqa: E402
-from foresight.code.graph import graph_features  # noqa: E402
+from foresight.code.graph import build_edges, graph_features  # noqa: E402
 from foresight.code.inventory import BlobCache, commit_before, function_inventory  # noqa: E402
 from foresight.code.ossfuzz import OSS_FUZZ_URL, external_harnesses, project_index  # noqa: E402
 from foresight.data.git_history import clone_or_update, files_at  # noqa: E402
@@ -49,7 +49,20 @@ NAMES = {
 }
 
 
-def project_dataset(url, fix_table, cache: Path, cutoffs, horizon, oss_repo, oss_cache, oss_index) -> pd.DataFrame:
+def dataset_edges(inv: pd.DataFrame, edges: np.ndarray, rows: pd.DataFrame) -> np.ndarray:
+    """Call edges re-indexed onto dataset rows (harness and merged duplicates collapse)."""
+    pos = {k: i for i, k in enumerate(zip(rows["path"], rows["name"]))}
+    key = [pos.get(k, -1) for k in zip(inv["path"], inv["name"])]
+    key = np.asarray(key, dtype=np.int64)
+    if len(edges) == 0:
+        return np.zeros((0, 2), dtype=np.int32)
+    e = key[edges]
+    e = e[(e[:, 0] >= 0) & (e[:, 1] >= 0) & (e[:, 0] != e[:, 1])]
+    return np.unique(e, axis=0).astype(np.int32)
+
+
+def project_dataset(url, fix_table, cache: Path, cutoffs, horizon, oss_repo, oss_cache, oss_index,
+                    graphs: dict | None = None) -> pd.DataFrame:
     p = load_project(url, fix_table, cache)
     blob_cache = BlobCache(cache / "functions" / f"{p.repo_dir.name}.pkl")
     fmap = map_fixes(p.repo_dir, p.fixes["sha"].unique().tolist(), blob_cache)
@@ -71,10 +84,13 @@ def project_dataset(url, fix_table, cache: Path, cutoffs, horizon, oss_repo, oss
         inv = pd.concat([inv, ext], ignore_index=True)
         if inv.empty:
             continue
-        g = graph_features(inv)
+        edges = build_edges(inv)
+        g = graph_features(inv, edges)
         rows = build_function_features(inv, g, ff, fn_fixes, t, horizon)
         if rows.empty:
             continue
+        if graphs is not None:
+            graphs[t] = dataset_edges(inv, edges, rows)
         num = rows[FUNCTION_FEATURES].astype(np.float32)
         frames.append(pd.concat([rows[["path", "name", "label"]], num], axis=1).assign(project=p.name, cutoff=t))
     oss_cache.save()
@@ -143,9 +159,13 @@ def main():
             frames.append(pickle.loads(slot.read_bytes()))
             continue
         t0 = time.time()
-        d = project_dataset(url, fix_table, cache, cutoffs, horizon, oss_repo, oss_cache, oss_index)
+        graphs: dict = {}
+        d = project_dataset(url, fix_table, cache, cutoffs, horizon, oss_repo, oss_cache, oss_index, graphs)
         slot.parent.mkdir(parents=True, exist_ok=True)
         slot.write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
+        gslot = cache / "fgraph" / slot.name
+        gslot.parent.mkdir(parents=True, exist_ok=True)
+        gslot.write_bytes(pickle.dumps(graphs, protocol=pickle.HIGHEST_PROTOCOL))
         print(f"{url}: {len(d):,} rows, {int(d['label'].sum()) if len(d) else 0} positives, "
               f"{time.time() - t0:.0f}s", flush=True)
         frames.append(d)
