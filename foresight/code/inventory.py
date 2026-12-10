@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from ..data.git_history import is_source_file
+from ..data.git_history import EXCLUDED_DIR_PARTS, is_source_file
 from .parse import Function, language_for, parse_functions
 
 MAX_BLOB_BYTES = 2_000_000  # skip generated monsters (amalgamations, tables)
@@ -32,8 +32,17 @@ def commit_before(repo_dir: Path, when: pd.Timestamp) -> str:
     return _git(repo_dir, "rev-list", "-1", f"--before={int(when.timestamp())}", "HEAD").decode().strip()
 
 
-def tree_blobs(repo_dir: Path, commit: str) -> pd.DataFrame:
-    """C/C++ source files at `commit`: columns path, blob.
+FUZZ_PARTS = {"fuzz", "fuzzing", "fuzzer", "fuzzers", "oss-fuzz", "fuzztest", "fuzz-targets"}
+
+
+def is_harness_path(path: str) -> bool:
+    """Files that may hold fuzz harnesses (entry points for reachability, never forecast targets)."""
+    parts = [x.lower() for x in path.split("/")]
+    return any(x in FUZZ_PARTS for x in parts[:-1]) or "fuzz" in parts[-1]
+
+
+def tree_blobs(repo_dir: Path, commit: str, include_harnesses: bool = False) -> pd.DataFrame:
+    """C/C++ source files at `commit`: columns path, blob, is_harness_file.
 
     No `-l`: asking for sizes makes a blobless clone download every blob one by one.
     """
@@ -42,9 +51,18 @@ def tree_blobs(repo_dir: Path, commit: str) -> pd.DataFrame:
     for line in out.splitlines():
         meta, path = line.split("\t", 1)
         _mode, kind, oid = meta.split()
-        if kind == "blob" and is_source_file(path) and language_for(path):
-            rows.append((path, oid))
-    return pd.DataFrame(rows, columns=["path", "blob"])
+        if kind != "blob" or not language_for(path):
+            continue
+        if is_source_file(path):
+            rows.append((path, oid, False))
+        elif include_harnesses and is_harness_path(path) and not _vendored(path):
+            rows.append((path, oid, True))
+    return pd.DataFrame(rows, columns=["path", "blob", "is_harness_file"])
+
+
+def _vendored(path: str) -> bool:
+    vendor = EXCLUDED_DIR_PARTS - FUZZ_PARTS - {"test", "tests", "testing"}
+    return any(x.lower() in vendor for x in path.split("/")[:-1])
 
 
 def fetch_blobs(repo_dir: Path, oids: list[str]) -> None:
@@ -111,10 +129,14 @@ def _parse_one(args: tuple[bytes, str]) -> list[Function]:
 
 
 def function_inventory(
-    repo_dir: Path, commit: str, cache: BlobCache, batch: int = 2000, workers: int | None = None
+    repo_dir: Path, commit: str, cache: BlobCache, batch: int = 2000, workers: int | None = None,
+    include_harnesses: bool = False,
 ) -> pd.DataFrame:
-    """One row per function definition in the C/C++ sources at `commit`."""
-    files = tree_blobs(repo_dir, commit)
+    """One row per function definition in the C/C++ sources at `commit`.
+
+    With include_harnesses, fuzz-harness files are added with is_harness_file=True.
+    """
+    files = tree_blobs(repo_dir, commit, include_harnesses)
     todo = files[files["blob"].isin(cache.missing(files["blob"].unique()))].drop_duplicates("blob")
     for i in range(0, len(todo), batch):
         chunk = todo.iloc[i: i + batch]
@@ -137,9 +159,9 @@ def function_inventory(
                 cache.put(oid, parse_functions(blobs[oid], path))
     cache.save()
     rows = []
-    for path, oid in zip(files["path"], files["blob"]):
+    for path, oid, harness in zip(files["path"], files["blob"], files["is_harness_file"]):
         for f in cache.data.get(oid, []):
             d = asdict(f)
-            d["path"], d["blob"] = path, oid
+            d["path"], d["blob"], d["is_harness_file"] = path, oid, harness
             rows.append(d)
     return pd.DataFrame(rows)
