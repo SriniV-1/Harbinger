@@ -11,6 +11,8 @@ dependencies = ["pandas>=2.2", "numpy>=1.26", "scikit-learn>=1.5", "lightgbm>=4.
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "matplotlib"]
+# CPU wheels: pip install torch --index-url https://download.pytorch.org/whl/cpu
+gnn = ["torch>=2.4", "torch_geometric>=2.6"]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
