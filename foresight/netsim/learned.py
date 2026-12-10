@@ -121,5 +121,5 @@ def ppo_update(policy: PolicyNet, opt, batch, clip: float = 0.2, epochs: int = 4
         loss.backward()
         nn.utils.clip_grad_norm_(policy.parameters(), 0.5)
         opt.step()
-        total = float(loss)
+        total = float(loss.detach())
     return total
