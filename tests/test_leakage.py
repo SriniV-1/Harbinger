@@ -54,3 +54,22 @@ def test_walk_forward_trains_only_on_closed_windows():
     for t, g in preds.groupby("cutoff"):
         allowed = sum(1 for c in sorted({r["cutoff"] for r in rows}) if c + pd.Timedelta(days=90) <= t)
         assert g["n_train_cutoffs"].iloc[0] == allowed
+
+
+def test_ranker_probabilities_are_valid():
+    import numpy as np
+    from foresight.forecast.backtest import ranker_probabilities
+    from foresight.forecast.features import FEATURE_COLUMNS
+    rng = np.random.default_rng(0)
+    rows = []
+    for c in pd.date_range("2022-01-01", periods=4, freq="3MS", tz="UTC"):
+        for proj in ["a", "b"]:
+            x = rng.normal(size=(200, len(FEATURE_COLUMNS)))
+            df = pd.DataFrame(x, columns=FEATURE_COLUMNS)
+            df["label"] = (x[:, 0] + rng.normal(scale=0.5, size=200) > 2.0).astype(int)
+            rows.append(df.assign(cutoff=c, project=proj))
+    data = pd.concat(rows, ignore_index=True)
+    train, test = data[data.cutoff < data.cutoff.max()], data[data.cutoff == data.cutoff.max()]
+    p = ranker_probabilities(train, test)
+    assert p.shape == (len(test),) and (p >= 0).all() and (p <= 1).all()
+    assert np.corrcoef(p, test[FEATURE_COLUMNS[0]])[0, 1] > 0.3
