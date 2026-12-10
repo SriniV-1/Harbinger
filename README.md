@@ -36,6 +36,15 @@ The same question asked per function (24 projects, 19 quarters, 2.84M function-f
 
 95% intervals from a cluster bootstrap over project-quarters are in [results/functions/summary_propagated.md](results/functions/summary_propagated.md). The model clearly beats history-only and file-level rankings; it is statistically tied with the strong "previously fixed, then biggest" heuristic. The GNN did not beat gradient-boosted trees.
 
+### Network level: attacker vs defender self-play
+
+A seeded enterprise-network simulator (DMZ, workstations, servers, domain controllers; exploitable services, admin rights, cached credentials) with scripted attackers (including a BloodHound-style planner), a PPO-trained attacker, and decoy defenders. Results in [results/netsim/](results/netsim/):
+
+- Against scripted attackers, game-theoretic (Stackelberg) decoy placement works: 5 decoys catch 73.9% of attacks vs 12.9% for random placement.
+- A learning attacker breaks it: it learns to spot decoys (decoy actions become ~10,000x less likely than real ones) and finds a route around the domain controller. Removing the tells helps (0% to 6-8% caught).
+- A learning, randomized defender helps early in co-evolution but an attacker with ~1,000 practice runs wins the arms race in 3 of 4 runs.
+- **Deception half-life**: decoys keep half their catch rate for roughly 400-800 practice attacks, which gives defenders a concrete rotation budget.
+
 These numbers are an honest first pass, not a victory lap: the model's lead over the churn baseline is small at the top of the ranking, and the feature set was chosen on these same cutoffs. The real test is the sealed weekly forecasts (starting December 21, 2026), published with timestamped hashes and scored as fixes land.
 
 ## Sealed weekly forecasts
