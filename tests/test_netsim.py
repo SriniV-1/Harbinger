@@ -37,3 +37,21 @@ def test_decoy_credential_on_entry_catches_planner():
         net.add_decoy_credential(e, {dc}, "svc-backup")  # looks like a one-hop path to the DC
     _, caught = win_rate(PlannerAttacker, decoys=plant)
     assert caught > 0.8
+
+
+def test_stackelberg_beats_random_placement():
+    from foresight.netsim.defender import evaluate, place_random, place_stackelberg
+    s_c = r_c = 0.0
+    for i in range(3):
+        net = generate(seed=500 + i)
+        s_c += evaluate(net, place_stackelberg(net, 2, seed=i, runs=4), runs=10, seed=99 + i)["caught"]
+        r_c += evaluate(net, place_random(net, 2, seed=i), runs=10, seed=99 + i)["caught"]
+    assert s_c > r_c
+
+
+def test_decoys_do_not_mutate_original_network():
+    from foresight.netsim.defender import Decoy, apply
+    net = generate(seed=1)
+    n_hosts, n_acc = len(net.hosts), len(net.accounts)
+    apply(net, [Decoy("cred", net.entry_hosts[0], 0), Decoy("host", 5)])
+    assert len(net.hosts) == n_hosts and len(net.accounts) == n_acc
