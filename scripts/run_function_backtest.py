@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from foresight.code.fix_map import map_fixes  # noqa: E402
 from foresight.code.graph import build_edges, graph_features  # noqa: E402
+from foresight.code.propagate import PROPAGATED_COLUMNS, propagated_features  # noqa: E402
 from foresight.code.inventory import BlobCache, commit_before, function_inventory  # noqa: E402
 from foresight.code.ossfuzz import OSS_FUZZ_URL, external_harnesses, project_index  # noqa: E402
 from foresight.data.git_history import clone_or_update, files_at  # noqa: E402
@@ -108,7 +109,25 @@ def _lgbm(seed):
                           random_state=seed, verbose=-1)
 
 
-def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_train=4, seed=0):
+def add_propagated(frames: list[pd.DataFrame], cache: Path) -> list[pd.DataFrame]:
+    """Attach neighbor features to each project's rows using its saved call graphs."""
+    out = []
+    for d in frames:
+        if d.empty:
+            continue
+        slot = cache / "fgraph" / (d["project"].iloc[0].replace("/", "__") + ".pkl")
+        graphs = pickle.loads(slot.read_bytes())
+        parts = []
+        for t, rows in d.groupby("cutoff", sort=False):
+            e = graphs.get(t, np.zeros((0, 2), dtype=np.int32))
+            parts.append(propagated_features(rows.reset_index(drop=True), e).set_index(rows.index))
+        out.append(pd.concat([d, pd.concat(parts)], axis=1))
+    return out
+
+
+def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_train=4, seed=0,
+                 features: list[str] | None = None):
+    features = features or FUNCTION_FEATURES
     cutoffs = sorted(data["cutoff"].unique())
     rng = np.random.default_rng(seed)
     outs = []
@@ -125,9 +144,9 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
         test = data[data["cutoff"] == t].copy()
         for name, cols in BASELINES.items():
             test[name] = _logit(tr, test, cols)
-        clf = _lgbm(seed).fit(tr[FUNCTION_FEATURES], tr["label"], sample_weight=w)
-        test["p_model"] = clf.predict_proba(test[FUNCTION_FEATURES])[:, 1]
-        outs.append(test.drop(columns=FUNCTION_FEATURES))
+        clf = _lgbm(seed).fit(tr[features], tr["label"], sample_weight=w)
+        test["p_model"] = clf.predict_proba(test[features])[:, 1]
+        outs.append(test.drop(columns=features))
         print(f"  {t.date()} train={len(tr):,} test={len(test):,} pos={int(test['label'].sum())}", flush=True)
     return pd.concat(outs, ignore_index=True)
 
@@ -141,6 +160,7 @@ def main():
     ap.add_argument("--rebuild", action="store_true")
     ap.add_argument("--build-only", action="store_true")
     ap.add_argument("--report-only", action="store_true", help="reuse cached predictions")
+    ap.add_argument("--propagate", action="store_true", help="add call-graph neighbor features")
     args = ap.parse_args()
     cfg = load_config(args.config)
     cache, out = Path(args.cache), Path(args.out)
@@ -171,13 +191,19 @@ def main():
         frames.append(d)
     if args.build_only:
         return
+    features = list(FUNCTION_FEATURES)
+    tag = ""
+    if args.propagate:
+        frames = add_propagated([f for f in frames if len(f)], cache)
+        features += PROPAGATED_COLUMNS
+        tag = "_propagated"
     data = pd.concat([f for f in frames if len(f)], ignore_index=True)
     print(f"dataset: {len(data):,} function-forecasts, {int(data['label'].sum())} positives", flush=True)
-    pred_path = cache / "fdata" / "predictions.pkl"
+    pred_path = cache / "fdata" / f"predictions{tag}.pkl"
     if args.report_only and pred_path.exists():
         preds = pd.read_pickle(pred_path)
     else:
-        preds = walk_forward(data, horizon)
+        preds = walk_forward(data, horizon, features=features)
         preds.to_pickle(pred_path)
     cols = ["p_model", *BASELINES]
     overall = pd.DataFrame({NAMES[c]: score(preds, c) for c in cols}).T
@@ -189,8 +215,8 @@ def main():
                             "95% CI": f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}]",
                             "P(model better)": r["p_a_better"]})
     ci = pd.DataFrame(ci_rows)
-    clf = _lgbm(0).fit(data[FUNCTION_FEATURES], data["label"])
-    imp = pd.Series(clf.booster_.feature_importance("gain"), index=FUNCTION_FEATURES)
+    clf = _lgbm(0).fit(data[features], data["label"])
+    imp = pd.Series(clf.booster_.feature_importance("gain"), index=features)
     imp = (imp / imp.sum()).sort_values(ascending=False).head(15)
     lines = [
         "# Function-level backtest: which functions get the next security fix?", "",
@@ -203,7 +229,7 @@ def main():
         "## Most important features (share of gain)", "",
         imp.rename("share").to_frame().to_markdown(floatfmt=".3f"), "",
     ]
-    (out / "summary.md").write_text("\n".join(lines))
+    (out / f"summary{tag}.md").write_text("\n".join(lines))
     print("\n".join(lines))
 
 
