@@ -29,6 +29,7 @@ from foresight.code.inventory import BlobCache, commit_before, function_inventor
 from foresight.code.sidecar import SidecarHarnesses  # noqa: E402
 from foresight.code.ossfuzz import OSS_FUZZ_URL, external_harnesses, project_index  # noqa: E402
 from foresight.data.git_history import clone_or_update, files_at  # noqa: E402
+from foresight.forecast.hybrid import hybrid_score  # noqa: E402
 from foresight.forecast.candidates import filter_candidates  # noqa: E402
 from foresight.forecast.features import build_features  # noqa: E402
 from foresight.forecast.function_features import (  # noqa: E402
@@ -49,6 +50,8 @@ NAMES = {
     "p_filehist": "Baseline: file fix history", "p_churn": "Baseline: file churn",
     "p_size": "Baseline: function size (LOC)", "p_complexity": "Baseline: cyclomatic complexity",
     "p_histsize": "Baseline: fix history, then size",
+    "p_hybrid": "Hybrid: fixed before first, then model",
+    "p_hybrid_line": "Hybrid per line: fixed before first, then model per line",
 }
 
 
@@ -203,7 +206,8 @@ def effort_tables(preds: pd.DataFrame, cols: list[str]):
         {names[c]: {f"recall @ {f:.0%} of lines": recall_at_effort(p, c, f) for f in EFFORT_FRACS} for c in all_cols}
     ).T
     rows = []
-    for a in ("p_model", "p_model_density", *[c + "_density" for c in lw_cols]):
+    hyb = ["p_hybrid_line"] if "p_hybrid_line" in p.columns else []
+    for a in ("p_model", "p_model_density", *hyb, *[c + "_density" for c in lw_cols]):
         for b in ("p_fnhist", "p_fnhist_density", "p_histsize", "p_size"):
             for f in (0.05, 0.20):
                 r = bootstrap_recall_diff(p, a, b, f, effort_col="loc")
@@ -274,13 +278,16 @@ def main():
         preds = walk_forward(data, horizon, features=features,
                              loc_powers=tuple(float(x) for x in args.loc_powers.split(",") if x))
         preds.to_pickle(pred_path)
-    cols = ["p_model", *BASELINES, "p_histsize"]
+    preds["p_hybrid"] = hybrid_score(preds)
+    preds["p_hybrid_line"] = hybrid_score(preds, per_line=True)
+    cols = ["p_model", "p_hybrid", "p_hybrid_line", *BASELINES, "p_histsize"]
     overall = pd.DataFrame({NAMES[c]: score(preds, c) for c in cols}).T
     ci_rows = []
-    for b in [*BASELINES, "p_histsize"]:
+    for a, b in [*[("p_model", b) for b in [*BASELINES, "p_histsize"]],
+                 ("p_hybrid", "p_histsize"), ("p_hybrid", "p_model")]:
         for frac in (0.01, 0.05):
-            r = bootstrap_recall_diff(preds, "p_model", b, frac)
-            ci_rows.append({"vs": NAMES[b], "top": f"{frac:.0%}", "recall diff": r["diff"],
+            r = bootstrap_recall_diff(preds, a, b, frac)
+            ci_rows.append({"model": NAMES[a], "vs": NAMES[b], "top": f"{frac:.0%}", "recall diff": r["diff"],
                             "95% CI": f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}]",
                             "P(model better)": r["p_a_better"]})
     ci = pd.DataFrame(ci_rows)

@@ -36,7 +36,7 @@ The same question asked per function (24 projects, 19 quarters, 2.84M function-f
 
 95% intervals from a cluster bootstrap over project-quarters are in [results/functions/summary_propagated.md](results/functions/summary_propagated.md). The model clearly beats history-only and file-level rankings; it is statistically tied with the strong "previously fixed, then biggest" heuristic. The GNN did not beat gradient-boosted trees.
 
-Top-k recall lets a ranker take big functions for free, so we also charge for every line read. Ranked by forecast per line, Foresight finds **34.3%** of fixed functions after reading 20% of each project's code, vs 24.6% for "fix history, then size" (+9.7 pts, 95% CI +2.7 to +17.3), and ties it at 5% of lines.
+Top-k recall lets a ranker take big functions for free, so we also charge for every line read. Ranked by forecast per line, Foresight finds 34.3% of fixed functions after reading 20% of each project's code. The hybrid (previously fixed functions first, then the model per line) finds **35.9%**, vs 24.6% for "fix history, then size" (+11.3 pts, 95% CI +5.3 to +18.0); at 5% of lines the two tie.
 
 ### Network level: attacker vs defender self-play
 
