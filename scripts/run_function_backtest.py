@@ -136,7 +136,11 @@ def add_propagated(frames: list[pd.DataFrame], cache: Path) -> list[pd.DataFrame
 
 
 def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_train=4, seed=0,
-                 features: list[str] | None = None):
+                 features: list[str] | None = None, loc_powers: tuple[float, ...] = ()):
+    """Walk-forward LightGBM. For each power a in `loc_powers`, also fit a model
+    whose training rows are weighted by loc**-a (normalized to the same total
+    weight), giving column p_model_lw{a}: an effort-aware model that cares more
+    about getting small functions right, since a line budget buys more of them."""
     features = features or FUNCTION_FEATURES
     cutoffs = sorted(data["cutoff"].unique())
     rng = np.random.default_rng(seed)
@@ -158,6 +162,11 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
         test["p_histsize"] = test["p_fnhist"] + 1e-9 * np.log1p(test["loc"].to_numpy(float))
         clf = _lgbm(seed).fit(tr[features], tr["label"], sample_weight=w)
         test["p_model"] = clf.predict_proba(test[features])[:, 1]
+        for a in loc_powers:
+            lw = w * np.maximum(tr["loc"].to_numpy(float), 1) ** -a
+            lw *= w.sum() / lw.sum()
+            m = _lgbm(seed).fit(tr[features], tr["label"], sample_weight=lw)
+            test[f"p_model_lw{a:g}"] = m.predict_proba(test[features])[:, 1]
         outs.append(test.drop(columns=[f for f in features if f != "loc"]))
         print(f"  {t.date()} train={len(tr):,} test={len(test):,} pos={int(test['label'].sum())}", flush=True)
     return pd.concat(outs, ignore_index=True)
@@ -180,14 +189,21 @@ def effort_tables(preds: pd.DataFrame, cols: list[str]):
     loc = np.maximum(preds["loc"].to_numpy(float), 1)
     p = preds.copy()
     p["p_model_density"] = p["p_model"] / loc
+    lw_cols = [c for c in p.columns if c.startswith("p_model_lw")]
+    for c in lw_cols:
+        p[c + "_density"] = p[c] / loc
     p["p_fnhist_density"] = p["p_fnhist"] / loc
     names = {**NAMES, "p_model_density": "Foresight per line", "p_fnhist_density": "Fix history per line"}
-    all_cols = [*cols, "p_model_density", "p_fnhist_density"]
+    for c in lw_cols:
+        a = c.removeprefix("p_model_lw")
+        names[c] = f"Foresight trained with 1/LOC^{a} weights"
+        names[c + "_density"] = f"Foresight trained with 1/LOC^{a} weights, per line"
+    all_cols = [*cols, "p_model_density", "p_fnhist_density", *lw_cols, *[c + "_density" for c in lw_cols]]
     table = pd.DataFrame(
         {names[c]: {f"recall @ {f:.0%} of lines": recall_at_effort(p, c, f) for f in EFFORT_FRACS} for c in all_cols}
     ).T
     rows = []
-    for a in ("p_model", "p_model_density"):
+    for a in ("p_model", "p_model_density", *[c + "_density" for c in lw_cols]):
         for b in ("p_fnhist", "p_fnhist_density", "p_histsize", "p_size"):
             for f in (0.05, 0.20):
                 r = bootstrap_recall_diff(p, a, b, f, effort_col="loc")
@@ -208,6 +224,7 @@ def main():
     ap.add_argument("--propagate", action="store_true", help="add call-graph neighbor features")
     ap.add_argument("--min-child", type=int, default=100)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--loc-powers", default="", help="comma list, e.g. 0.5,1: also train LOC-weighted models")
     args = ap.parse_args()
     cfg = load_config(args.config)
     cache, out = Path(args.cache), Path(args.out)
@@ -254,7 +271,8 @@ def main():
         if "loc" not in preds.columns:  # predictions saved before loc was kept
             preds = attach_loc(preds, data)
     else:
-        preds = walk_forward(data, horizon, features=features)
+        preds = walk_forward(data, horizon, features=features,
+                             loc_powers=tuple(float(x) for x in args.loc_powers.split(",") if x))
         preds.to_pickle(pred_path)
     cols = ["p_model", *BASELINES, "p_histsize"]
     overall = pd.DataFrame({NAMES[c]: score(preds, c) for c in cols}).T
