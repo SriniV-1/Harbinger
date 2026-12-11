@@ -23,7 +23,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Per-snapshot call graph edge lists (name-resolved, file-local first, then global) — `foresight/code/graph.py`
 - [x] Reachability features: distance from `LLVMFuzzerTestOneInput`, entries reaching, fan-in/out, PageRank. 17 of 24 projects ship in-repo harnesses (13-63% of functions reachable at 2025-01-01)
 - [x] Harnesses from google/oss-fuzz `projects/<name>/` (matched by `main_repo`, read at the oss-fuzz commit before each cutoff). Fixed macro-swallowed files (`NS_ENTER namespace {...}` parsed as one function; openexr went 0% -> 27% reachable). Now 21 of 24 projects have harnesses
-- [ ] Remaining harness sources: curl (curl/curl-fuzzer repo), wolfssl (wolfSSL/oss-fuzz-targets?), gpac (gpac/testsuite submodule)
+- [x] Sidecar harness repos (`foresight/code/sidecar.py`): curl/curl-fuzzer, wolfssl/oss-fuzz-targets (cryptofuzz entry + executor + wolfcrypt module only, so virtual `OpX` calls resolve by name), gpac/testsuite `oss-fuzzers/`. All 24 projects now have harnesses: curl 0% -> 24% of functions reachable, wolfssl 0% -> 19%, gpac 0.2% -> 6%. Backtest effect is neutral (top-1% 10.1 -> 10.4%, top-5% 31.1 -> 29.8%, both within noise; effort-aware numbers unchanged)
 - [x] oss-fuzz lookup by repo-name fallback (radare2 moved to radareorg). radare2's oss-fuzz folder holds only build files, so reachability stays at 14.6% from its 14 in-repo entries
 - [x] Complexity per function (cyclomatic, nesting, loops) from tree-sitter instead of lizard
 - [x] Function-level labels: `foresight/code/fix_map.py` parses pre/post-fix blobs and marks functions overlapping changed lines. 793 of 821 fix commits (96.6%) map to functions (harfbuzz 83/86, was 17/86 with hunk headers)
@@ -36,7 +36,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Graph feature propagation into LightGBM (callers/callees mean+max, 2-hop mean; `foresight/code/propagate.py`, `--propagate`). Top-5% recall 31.1% (best of any model; +1.7 pts vs function fix history, CI includes 0), top-1% 10.1%. `hop2_mean_f_sec_decay` is the 4th most important feature
 - [x] Hybrids (fix-history first; rank blend): rank blend of model + fix history reaches top-5% 32.7% (P(better than fix history)=0.89), still not significant at top 1%
 - [x] Found a scoring artifact: tied baseline scores were broken by row order (rows sorted by LOC), so 'fix history' secretly included a size tiebreak (12.7% -> 10.1% top-1%, 29.4% -> 18.1% top-5% when ties are random). Metrics now break ties at random; 'fix history, then size' is an explicit baseline. min_child_samples=20 did not help
-- [ ] Beat 'fix history, then size' at top 1% (currently 10.1% vs 12.7%, CI -6.2..+0.5)
+- [ ] Beat 'fix history, then size' at top 1% (currently 10.4% vs 12.7%, CI -5.9..+0.6)
 - [ ] Ablation: graph vs no graph, reachability vs none
 
 ## H3: attacker vs defender self-play

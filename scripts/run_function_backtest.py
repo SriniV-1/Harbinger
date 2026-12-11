@@ -26,6 +26,7 @@ from foresight.code.fix_map import map_fixes  # noqa: E402
 from foresight.code.graph import build_edges, graph_features  # noqa: E402
 from foresight.code.propagate import PROPAGATED_COLUMNS, propagated_features  # noqa: E402
 from foresight.code.inventory import BlobCache, commit_before, function_inventory  # noqa: E402
+from foresight.code.sidecar import SidecarHarnesses  # noqa: E402
 from foresight.code.ossfuzz import OSS_FUZZ_URL, external_harnesses, project_index  # noqa: E402
 from foresight.data.git_history import clone_or_update, files_at  # noqa: E402
 from foresight.forecast.candidates import filter_candidates  # noqa: E402
@@ -64,7 +65,7 @@ def dataset_edges(inv: pd.DataFrame, edges: np.ndarray, rows: pd.DataFrame) -> n
 
 
 def project_dataset(url, fix_table, cache: Path, cutoffs, horizon, oss_repo, oss_cache, oss_index,
-                    graphs: dict | None = None) -> pd.DataFrame:
+                    graphs: dict | None = None, sidecars: SidecarHarnesses | None = None) -> pd.DataFrame:
     p = load_project(url, fix_table, cache)
     blob_cache = BlobCache(cache / "functions" / f"{p.repo_dir.name}.pkl")
     fmap = map_fixes(p.repo_dir, p.fixes["sha"].unique().tolist(), blob_cache)
@@ -83,7 +84,8 @@ def project_dataset(url, fix_table, cache: Path, cutoffs, horizon, oss_repo, oss
         if oss_commit not in oss_index:
             oss_index[oss_commit] = project_index(oss_repo, oss_commit)
         ext = external_harnesses(oss_repo, url, t, oss_cache, oss_index[oss_commit])
-        inv = pd.concat([inv, ext], ignore_index=True)
+        side = sidecars.rows(url, t) if sidecars is not None else pd.DataFrame()
+        inv = pd.concat([x for x in (inv, ext, side) if len(x)], ignore_index=True)
         if inv.empty:
             continue
         edges = build_edges(inv)
@@ -96,6 +98,8 @@ def project_dataset(url, fix_table, cache: Path, cutoffs, horizon, oss_repo, oss
         num = rows[FUNCTION_FEATURES].astype(np.float32)
         frames.append(pd.concat([rows[["path", "name", "label"]], num], axis=1).assign(project=p.name, cutoff=t))
     oss_cache.save()
+    if sidecars is not None:
+        sidecars.save()
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
@@ -214,6 +218,7 @@ def main():
     oss_repo = clone_or_update(OSS_FUZZ_URL, cache / "repos")
     oss_cache = BlobCache(cache / "functions" / f"{oss_repo.name}.pkl")
     oss_index: dict = {}
+    sidecars = SidecarHarnesses(cache)
     urls = cfg["projects"][: args.projects or None]
     frames = []
     for url in urls:
@@ -223,7 +228,7 @@ def main():
             continue
         t0 = time.time()
         graphs: dict = {}
-        d = project_dataset(url, fix_table, cache, cutoffs, horizon, oss_repo, oss_cache, oss_index, graphs)
+        d = project_dataset(url, fix_table, cache, cutoffs, horizon, oss_repo, oss_cache, oss_index, graphs, sidecars)
         slot.parent.mkdir(parents=True, exist_ok=True)
         slot.write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
         gslot = cache / "fgraph" / slot.name
