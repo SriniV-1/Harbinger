@@ -139,11 +139,16 @@ def add_propagated(frames: list[pd.DataFrame], cache: Path) -> list[pd.DataFrame
 
 
 def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_train=4, seed=0,
-                 features: list[str] | None = None, loc_powers: tuple[float, ...] = ()):
+                 features: list[str] | None = None, loc_powers: tuple[float, ...] = (),
+                 tier_model: bool = False):
     """Walk-forward LightGBM. For each power a in `loc_powers`, also fit a model
     whose training rows are weighted by loc**-a (normalized to the same total
     weight), giving column p_model_lw{a}: an effort-aware model that cares more
-    about getting small functions right, since a line budget buys more of them."""
+    about getting small functions right, since a line budget buys more of them.
+
+    With `tier_model`, also fit a small model on previously fixed functions only
+    (column p_tier, NaN elsewhere): the top 1% of a ranking is almost all inside
+    that tier, where the pooled model is dominated by the 98% with no history."""
     features = features or FUNCTION_FEATURES
     cutoffs = sorted(data["cutoff"].unique())
     rng = np.random.default_rng(seed)
@@ -165,6 +170,16 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
         test["p_histsize"] = test["p_fnhist"] + 1e-9 * np.log1p(test["loc"].to_numpy(float))
         clf = _lgbm(seed).fit(tr[features], tr["label"], sample_weight=w)
         test["p_model"] = clf.predict_proba(test[features])[:, 1]
+        if tier_model:
+            hist_tr = (tr["fn_sec_fixes_all"] > 0) | (tr["name_sec_fixes_all"] > 0)
+            hist_te = (test["fn_sec_fixes_all"] > 0) | (test["name_sec_fixes_all"] > 0)
+            test["p_tier"] = np.nan
+            if tr.loc[hist_tr, "label"].sum() >= 10 and hist_te.any():
+                tm = LGBMClassifier(n_estimators=200, learning_rate=0.03, num_leaves=7, min_child_samples=20,
+                                    subsample=0.8, subsample_freq=1, colsample_bytree=0.7, reg_lambda=1.0,
+                                    random_state=seed, verbose=-1)
+                tm.fit(tr.loc[hist_tr, features], tr.loc[hist_tr, "label"], sample_weight=w[hist_tr.to_numpy()])
+                test.loc[hist_te, "p_tier"] = tm.predict_proba(test.loc[hist_te, features])[:, 1]
         for a in loc_powers:
             lw = w * np.maximum(tr["loc"].to_numpy(float), 1) ** -a
             lw *= w.sum() / lw.sum()
@@ -228,6 +243,7 @@ def main():
     ap.add_argument("--propagate", action="store_true", help="add call-graph neighbor features")
     ap.add_argument("--min-child", type=int, default=100)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--tier-model", action="store_true", help="also fit a model on previously fixed functions")
     ap.add_argument("--loc-powers", default="", help="comma list, e.g. 0.5,1: also train LOC-weighted models")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -276,7 +292,8 @@ def main():
             preds = attach_loc(preds, data)
     else:
         preds = walk_forward(data, horizon, features=features,
-                             loc_powers=tuple(float(x) for x in args.loc_powers.split(",") if x))
+                             loc_powers=tuple(float(x) for x in args.loc_powers.split(",") if x),
+                             tier_model=args.tier_model)
         preds.to_pickle(pred_path)
     preds["p_hybrid"] = hybrid_score(preds)
     preds["p_hybrid_line"] = hybrid_score(preds, per_line=True)
