@@ -23,7 +23,7 @@ from sklearn.linear_model import LogisticRegression
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from foresight.code.fix_map import map_fixes  # noqa: E402
-from foresight.code.graph import build_edges, graph_features  # noqa: E402
+from foresight.code.graph import GRAPH_FEATURES, build_edges, graph_features  # noqa: E402
 from foresight.code.propagate import PROPAGATED_COLUMNS, propagated_features  # noqa: E402
 from foresight.code.inventory import BlobCache, commit_before, function_inventory  # noqa: E402
 from foresight.code.sidecar import SidecarHarnesses  # noqa: E402
@@ -193,6 +193,23 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
 EFFORT_FRACS = (0.01, 0.05, 0.20)
 
 
+REACH = ["fuzz_reachable", "fuzz_dist", "fuzz_entries_reaching", "proj_has_harness"]
+
+
+def ablate(features: list[str], groups: list[str]) -> list[str]:
+    """Drop feature groups: 'reach' (fuzz reachability, incl. propagated copies)
+    or 'graph' (every call-graph feature, incl. all neighbor propagation)."""
+    out = list(features)
+    for g in groups:
+        if g == "reach":
+            out = [f for f in out if f not in REACH and not f.endswith("_fuzz_reachable")]
+        elif g == "graph":
+            out = [f for f in out if f not in GRAPH_FEATURES and f not in PROPAGATED_COLUMNS]
+        else:
+            raise ValueError(f"unknown ablation group {g!r}")
+    return out
+
+
 def attach_loc(preds: pd.DataFrame, data: pd.DataFrame) -> pd.DataFrame:
     """Recover `loc` for predictions saved without it. walk_forward keeps each
     test cutoff's rows in dataset order, so the rows line up one to one."""
@@ -243,6 +260,7 @@ def main():
     ap.add_argument("--propagate", action="store_true", help="add call-graph neighbor features")
     ap.add_argument("--min-child", type=int, default=100)
     ap.add_argument("--tag", default="")
+    ap.add_argument("--drop", default="", help="ablation: comma list of feature groups (reach, graph)")
     ap.add_argument("--tier-model", action="store_true", help="also fit a model on previously fixed functions")
     ap.add_argument("--loc-powers", default="", help="comma list, e.g. 0.5,1: also train LOC-weighted models")
     args = ap.parse_args()
@@ -283,6 +301,9 @@ def main():
         frames = add_propagated([f for f in frames if len(f)], cache)
         features += PROPAGATED_COLUMNS
         tag += "_propagated"
+    if args.drop:
+        features = ablate(features, args.drop.split(","))
+        tag += "_no_" + "_".join(args.drop.split(","))
     data = pd.concat([f for f in frames if len(f)], ignore_index=True)
     print(f"dataset: {len(data):,} function-forecasts, {int(data['label'].sum())} positives", flush=True)
     pred_path = cache / "fdata" / f"predictions{tag}.pkl"
