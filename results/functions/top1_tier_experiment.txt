@@ -1,0 +1,6 @@
+tier rows with p_tier 66219 tier rows 66219
+histsize                     early1 0.141 late1 0.094 all1 0.127 all5 0.294
+tier>tiermodel, rest>model   early1 0.121 late1 0.071 all1 0.106 all5 0.301
+tier>tiermodel+size          early1 0.135 late1 0.094 all1 0.123 all5 0.302
+tier>tiermodel, rest>model late vs histsize {0.01: {'diff': np.float64(-0.024), 'ci_low': np.float64(-0.048), 'ci_high': np.float64(0.0), 'p_a_better': 0.009}, 0.05: {'diff': np.float64(0.005), 'ci_low': np.float64(-0.053), 'ci_high': np.float64(0.075), 'p_a_better': 0.542}}
+tier>tiermodel+size late vs histsize {0.01: {'diff': np.float64(0.0), 'ci_low': np.float64(-0.022), 'ci_high': np.float64(0.026), 'p_a_better': 0.409}, 0.05: {'diff': np.float64(0.009), 'ci_low': np.float64(-0.052), 'ci_high': np.float64(0.088), 'p_a_better': 0.585}}

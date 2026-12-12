@@ -36,7 +36,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Graph feature propagation into LightGBM (callers/callees mean+max, 2-hop mean; `foresight/code/propagate.py`, `--propagate`). Top-5% recall 31.1% (best of any model; +1.7 pts vs function fix history, CI includes 0), top-1% 10.1%. `hop2_mean_f_sec_decay` is the 4th most important feature
 - [x] Hybrids (fix-history first; rank blend): rank blend of model + fix history reaches top-5% 32.7% (P(better than fix history)=0.89), still not significant at top 1%
 - [x] Found a scoring artifact: tied baseline scores were broken by row order (rows sorted by LOC), so 'fix history' secretly included a size tiebreak (12.7% -> 10.1% top-1%, 29.4% -> 18.1% top-5% when ties are random). Metrics now break ties at random; 'fix history, then size' is an explicit baseline. min_child_samples=20 did not help
-- [ ] Beat 'fix history, then size' at top 1% (currently 10.4% vs 12.7%, CI -5.9..+0.6)
+- [ ] Beat 'fix history, then size' at top 1% (currently 10.4% vs 12.7%, CI -5.9..+0.6). Why it is hard: 2.3% of functions have a past fix, so the whole top 1% sits inside that tier, which holds only 134 future fixes to learn from. Tried (rules picked on early quarters, judged on later ones, `scripts/eval_top1_tier.py`): tier then model (7.1% vs 9.4% late), separate tier-only LightGBM (`--tier-model`; 7.1%), tier model + size (9.4%, exactly tied). Next idea: features that only exist for fixed functions (time since last fix, fix type, whether the last fix was a partial patch)
 - [ ] Ablation: graph vs no graph, reachability vs none
 
 ## H3: attacker vs defender self-play
