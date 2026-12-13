@@ -74,6 +74,7 @@ class Recorder:
     inner: object
     observe: float = 1.0
     seed: int = 0
+    keep: bool = True  # False: only track the defender's view (live defense needs no training rows)
     decisions: list[tuple[np.ndarray, list[int], int]] = field(default_factory=list)
     view: State | None = None
     pending: tuple[Action, bool] | None = None
@@ -103,7 +104,7 @@ class Recorder:
         self._update_view(env, s)
         a = self.inner.act(env, s, acts)
         cand = env.actions(self.view) if self.observe < 1 else acts
-        if len(acts) > 1 and cand:  # a forced move says nothing about the forecaster
+        if self.keep and len(acts) > 1 and cand:  # a forced move says nothing about the forecaster
             chosen = cand.index(a) if a in cand else -1
             self.decisions.append((candidate_features(env, self.view if self.observe < 1 else s, cand),
                                    [x.host for x in cand], chosen))

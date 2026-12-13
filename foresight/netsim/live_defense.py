@@ -64,7 +64,7 @@ def run_live(net: Network, attacker, scorer: Scorer, k: int = 1, p_trigger: floa
              observe: float = 1.0, seed: int = 0, max_steps: int = 60) -> LiveResult:
     env = AttackEnv(net, max_steps=max_steps, seed=seed)
     rng = np.random.default_rng(seed + 17)
-    rec = Recorder(attacker, observe=observe, seed=seed + 1)
+    rec = Recorder(attacker, observe=observe, seed=seed + 1, keep=False)
     s = env.reset()
     rec._update_view(env, s)
     armed = armed_hosts(env, rec, scorer, k, rng)
