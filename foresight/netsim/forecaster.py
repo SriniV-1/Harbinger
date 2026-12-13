@@ -175,3 +175,14 @@ def bootstrap_topk(df: pd.DataFrame, score_col: str, k: int, level: str = "host"
     acc = by_ep[idx, 0].sum(1) / by_ep[idx, 1].sum(1)
     lo, hi = np.percentile(acc, [2.5, 97.5])
     return float(lo), float(hi)
+
+
+def train_forecaster(nets: list[Network], attackers: list, episodes: int, observe: float = 1.0, seed: int = 0):
+    """Fit the next-move model on simulated intrusions seen at visibility `observe`."""
+    from lightgbm import LGBMClassifier
+
+    train = record(nets, attackers, episodes, seed=seed, observe=observe)
+    train = train[train.groupby("decision")["hit"].transform("first")]
+    clf = LGBMClassifier(n_estimators=300, learning_rate=0.05, num_leaves=31, min_child_samples=50,
+                         subsample=0.8, subsample_freq=1, colsample_bytree=0.8, random_state=seed, verbose=-1)
+    return clf.fit(train[FEATURES], train["label"])
