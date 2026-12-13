@@ -22,3 +22,17 @@ def test_record_one_label_per_decision_and_no_future_info():
     # Features depend only on the past: the first decision of an intrusion has no "last action".
     first = df[df["decision"] == 0]
     assert (first[["same_host_as_last", "last_dump", "last_exploit", "last_login"]] == 0).all().all()
+
+
+def test_partial_telemetry_misses_and_full_view_matches():
+    from foresight.netsim.forecaster import bootstrap_topk
+    nets = [generate(seed=11)]
+    full = record(nets, [PlannerAttacker], episodes=3, seed=5, observe=1.0)
+    assert full["hit"].all()
+    part = record(nets, [PlannerAttacker], episodes=3, seed=5, observe=0.3)
+    assert not part.groupby("decision")["hit"].first().all()      # some true moves are invisible
+    assert (part.groupby("decision")["label"].sum() <= 1).all()
+    full["s"] = -full["a16"]
+    lo, hi = bootstrap_topk(full, "s", 3, n=200)
+    acc = topk_accuracy(full, "s", 3, "host")
+    assert lo <= acc + 1e-9 and acc <= hi + 1e-9

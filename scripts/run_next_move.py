@@ -17,7 +17,7 @@ from lightgbm import LGBMClassifier
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker, RandomAttacker  # noqa: E402
 from foresight.netsim.env import Action  # noqa: E402
-from foresight.netsim.forecaster import FEATURES, record, topk_accuracy  # noqa: E402
+from foresight.netsim.forecaster import FEATURES, bootstrap_topk, record, topk_accuracy  # noqa: E402
 from foresight.netsim.generator import generate  # noqa: E402
 from foresight.netsim.learned import LearnedAttacker, PolicyNet  # noqa: E402
 
@@ -47,13 +47,21 @@ def main():
     ap.add_argument("--episodes", type=int, default=10)
     ap.add_argument("--ppo", default="results/netsim/attacker_v2_round2.pt")
     ap.add_argument("--out", default="results/netsim")
+    ap.add_argument("--observe", default="1,0.7,0.5,0.3", help="shares of attacker actions the defender sees")
     args = ap.parse_args()
     t0 = time.time()
     train_nets = [generate(seed=s) for s in range(args.train_nets)]
     test_nets = [generate(seed=1000 + s) for s in range(args.test_nets)]
     seen = [PlannerAttacker, GreedyAttacker]
-    train = record(train_nets, seen, args.episodes, seed=0)
-    print(f"train: {train['decision'].nunique():,} decisions, {len(train):,} candidates ({time.time()-t0:.0f}s)")
+    rows, sweep = [], []
+    clfs = [run_level(float(q), train_nets, test_nets, seen, args, rows, sweep, t0) for q in args.observe.split(",")]
+    finish(rows, sweep, clfs[0], args)  # feature importance of the first (full-visibility) model
+
+
+def run_level(q, train_nets, test_nets, seen, args, rows, sweep, t0):
+    train = record(train_nets, seen, args.episodes, seed=0, observe=q)
+    train = train[train.groupby("decision")["hit"].transform("first")]
+    print(f"observe={q}: train {train['decision'].nunique():,} decisions, {len(train):,} candidates ({time.time()-t0:.0f}s)")
     clf = LGBMClassifier(n_estimators=300, learning_rate=0.05, num_leaves=31, min_child_samples=50,
                          subsample=0.8, subsample_freq=1, colsample_bytree=0.8, random_state=0, verbose=-1)
     clf.fit(train[FEATURES], train["label"])
@@ -63,9 +71,8 @@ def main():
         "random (unseen)": [RandomAttacker],
         "PPO-trained attacker (unseen)": [ppo_factory(Path(args.ppo))],
     }
-    rows = []
     for name, atk in tests.items():
-        te = record(test_nets, atk, args.episodes, seed=1)
+        te = record(test_nets, atk, args.episodes, seed=1, observe=q)
         te["p_model"] = clf.predict_proba(te[FEATURES])[:, 1]
         te["p_greedy_rule"] = greedy_scores(te)
         te["p_last_host"] = te["same_host_as_last"] + te["host_just_owned"] + 0.5 * te["newly_reachable"]
@@ -74,6 +81,13 @@ def main():
         nhost = te.groupby("decision")["host"].nunique().mean()
         for col, label in [("p_model", "Foresight next-move model"), ("p_greedy_rule", "Greedy attacker's own rule"),
                            ("p_last_host", "Stay near last host"), ("p_uniform", "Uniform guess")]:
+            if col in ("p_model", "p_last_host"):
+                lo, hi = bootstrap_topk(te, col, 3, "host")
+                sweep.append({"actions seen": f"{q:.0%}", "attacker": name, "forecaster": label,
+                              "next host top-3": topk_accuracy(te, col, 3, "host"), "95% CI": f"[{lo:.3f}, {hi:.3f}]",
+                              "true move visible": te.groupby("decision")["hit"].first().mean()})
+            if q < 1:
+                continue
             rows.append({"attacker": name, "forecaster": label,
                          "next action top-1": topk_accuracy(te, col, 1),
                          "next action top-3": topk_accuracy(te, col, 3),
@@ -81,7 +95,12 @@ def main():
                          "next host top-3": topk_accuracy(te, col, 3, "host"),
                          "decisions": te["decision"].nunique(), "avg legal actions": ncand, "avg hosts": nhost})
         print(f"  {name}: done ({time.time()-t0:.0f}s)", flush=True)
+    return clf
+
+
+def finish(rows, sweep, clf, args):
     res = pd.DataFrame(rows)
+    sw = pd.DataFrame(sweep)
     out = Path(args.out)
     res.to_csv(out / "next_move.csv", index=False)
     imp = pd.Series(clf.booster_.feature_importance("gain"), index=FEATURES)
@@ -89,8 +108,13 @@ def main():
     md = ["# Next-move forecaster: which action and which host does the attacker touch next?", "",
           f"Trained on {args.train_nets} networks x planner+greedy attackers x {args.episodes} intrusions; "
           f"tested on {args.test_nets} new networks. Random and PPO-trained attackers never appear in training.", "",
-          "Assumes the defender sees the attacker's actions (upper bound; real telemetry is partial).", "",
+          "First table: the defender sees every attacker action (upper bound).", "",
           res.to_markdown(index=False, floatfmt=".3f"), "",
+          "## Partial telemetry: the defender sees only some attacker actions", "",
+          "Model retrained at each visibility level; it ranks moves legal from the state it can infer. "
+          "'true move visible' = share of decisions where the attacker's real next move is legal from that "
+          "inferred state (otherwise a guaranteed miss). Intervals resample whole intrusions.", "",
+          sw.to_markdown(index=False, floatfmt=".3f"), "",
           "## Most important features (share of gain)", "", imp.rename("share").to_frame().to_markdown(floatfmt=".3f"), ""]
     (out / "next_move_summary.md").write_text("\n".join(md))
     print("\n".join(md))
