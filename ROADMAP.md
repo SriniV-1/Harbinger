@@ -1,7 +1,21 @@
 # Roadmap
 
 Working list for Harbinger. Pick the first unchecked item, finish it with tests, update this file, push.
-MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December 21, 2026**.
+No timeline (Srini, Dec 14): build the most ambitious version we can in roughly a month.
+
+## North star: find real, previously unknown bugs with the forecasts
+
+The strongest proof a forecast works is a bug nobody knew about, found because Harbinger pointed at it.
+Never report a bug or publish a vulnerability without Srini's explicit go-ahead.
+
+- [x] Crash site vs patch site (`harbinger/labels/root_cause.py`, `scripts/root_cause_report.py`, [report](results/labels/crash_vs_patch.md)): over 1,223 OSS-Fuzz fixes in 24 projects, only 39% of patches touch any function in the sanitizer's crash state (26% touch the top frame). The model is trained on patch sites, but fuzzers find crash sites, so targeting needs both
+- [ ] Crash-site model: second label set = functions in the crash state of each vulnerability; backtest 'which functions will crash next' and compare with the patch-site model
+- [ ] Fuzz harness inventory per project at HEAD: which top-ranked functions are reachable from an existing harness, which are not (gaps)
+- [ ] Local fuzzing rig (clang 18 + libFuzzer + ASan/UBSan in this container, CPU only): build one project's oss-fuzz harnesses, run them with coverage focused on forecast top-k functions (`-focus_function`, dictionaries, seeds), triage and dedupe crashes by stack
+- [ ] Head-to-head: same CPU budget, focused vs unfocused fuzzing on historical (pre-fix) versions; does focusing on the forecast rediscover known bugs faster?
+- [ ] New harnesses for high-risk functions no harness reaches
+- [ ] Campaign on current HEAD of several projects; triage, minimize, write private reports (held for Srini's go-ahead)
+- [ ] Reviewed root-cause labels for the ambiguous fixes (40 review packets in `results/labels/packets/`), written labeling guide
 
 **Hard mode, free compute only.** No paid APIs or paid cloud: everything runs on CPU in this container or in free GitHub Actions minutes.
 
@@ -36,7 +50,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Graph feature propagation into LightGBM (callers/callees mean+max, 2-hop mean; `harbinger/code/propagate.py`, `--propagate`). Top-5% recall 31.1% (best of any model; +1.7 pts vs function fix history, CI includes 0), top-1% 10.1%. `hop2_mean_f_sec_decay` is the 4th most important feature
 - [x] Hybrids (fix-history first; rank blend): rank blend of model + fix history reaches top-5% 32.7% (P(better than fix history)=0.89), still not significant at top 1%
 - [x] Found a scoring artifact: tied baseline scores were broken by row order (rows sorted by LOC), so 'fix history' secretly included a size tiebreak (12.7% -> 10.1% top-1%, 29.4% -> 18.1% top-5% when ties are random). Metrics now break ties at random; 'fix history, then size' is an explicit baseline. min_child_samples=20 did not help
-- [ ] (parked) Beat 'fix history, then size' at top 1% (currently 10.4% vs 12.7%, CI -5.9..+0.6). Why it is hard: 2.3% of functions have a past fix, so the whole top 1% sits inside that tier, which holds only 134 future fixes to learn from. Tried (rules picked on early quarters, judged on later ones, `scripts/eval_top1_tier.py`): tier then model (7.1% vs 9.4% late), separate tier-only LightGBM (`--tier-model`; 7.1%), tier model + size (9.4%, exactly tied). Next idea: features that only exist for fixed functions (time since last fix, fix type, whether the last fix was a partial patch)
+- [-] (parked) Beat 'fix history, then size' at top 1% (currently 10.4% vs 12.7%, CI -5.9..+0.6). Why it is hard: 2.3% of functions have a past fix, so the whole top 1% sits inside that tier, which holds only 134 future fixes to learn from. Tried (rules picked on early quarters, judged on later ones, `scripts/eval_top1_tier.py`): tier then model (7.1% vs 9.4% late), separate tier-only LightGBM (`--tier-model`; 7.1%), tier model + size (9.4%, exactly tied). Next idea: features that only exist for fixed functions (time since last fix, fix type, whether the last fix was a partial patch)
 - [x] Ablation (`--drop reach|graph`, `scripts/eval_ablation.py`, [ablation.md](results/functions/ablation.md)): removing fuzz reachability or every call-graph feature changes nothing measurable (all diffs within +/-1 pt, CIs straddle 0). The function-level signal comes from code metrics plus file and function history; the graph is not yet earning its cost. Note: neighbor fix history (callee/caller fix counts and decay) was already among the removed features, so history-carrying graph signals are covered by this result too
 
 ## H3: attacker vs defender self-play
@@ -69,9 +83,9 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 
 Code can be regenerated; these cannot, because they need elapsed time, real-world outcomes, or human judgment.
 
-- [ ] Prospective track record: every weekly forecast sealed and timestamped from Dec 21 on. Proofs cannot be backdated, so each week is a head start nobody can copy
-- [ ] Hand-verified root-cause dataset: for each fix, the function where the bug actually was (not just what the patch touched); target 1,000+ labels with a written labeling guide
-- [ ] Forecast-guided fuzzing on free compute: point fuzzers (libFuzzer/AFL++ in Actions) at top-ranked, under-fuzzed functions; report crashes to maintainers through coordinated disclosure. Goal: credited bugs
+- [ ] Prospective track record: every weekly forecast sealed and timestamped from Dec 14 on. Proofs cannot be backdated, so each week is a head start nobody can copy
+- [-] (merged into North star) Hand-verified root-cause dataset: for each fix, the function where the bug actually was (not just what the patch touched); target 1,000+ labels with a written labeling guide
+- [-] (expanded in North star) Forecast-guided fuzzing on free compute: point fuzzers (libFuzzer/AFL++ in Actions) at top-ranked, under-fuzzed functions; report crashes to maintainers through coordinated disclosure. Goal: credited bugs
 - [ ] Findings writeup (arXiv-style): prospective accuracy, what predicts security bugs at function level, decoy results under adaptive attackers
 - [ ] Trained artifacts from long self-play runs, published with seeds and eval harness
 
@@ -80,7 +94,7 @@ Code can be regenerated; these cannot, because they need elapsed time, real-worl
 - [x] Results page v1 (`scripts/build_dashboard.py` -> `site/index.html`): self-contained, inline SVG charts with hover and table views, light/dark, phone width; built only from committed results
 - [ ] Web app: forecast map, code-risk view (per-function drill-down), live attack replay, sealed-forecast scoreboard
 - [ ] One-command demo mode on recorded data
-- [ ] 60-second demo video and LinkedIn launch post (Jan 18)
+- [ ] 60-second demo video and LinkedIn launch post
 
 ## Not doing (needs paid services)
 
