@@ -10,7 +10,8 @@ Never report a bug or publish a vulnerability without Srini's explicit go-ahead.
 
 - [x] Crash site vs patch site (`harbinger/labels/root_cause.py`, `scripts/root_cause_report.py`, [report](results/labels/crash_vs_patch.md)): over 1,223 OSS-Fuzz fixes in 24 projects, only 39% of patches touch any function in the sanitizer's crash state (26% touch the top frame). The model is trained on patch sites, but fuzzers find crash sites, so targeting needs both
 - [ ] Crash-site model: second label set = functions in the crash state of each vulnerability; backtest 'which functions will crash next' and compare with the patch-site model
-- [ ] Fuzz harness inventory per project at HEAD: which top-ranked functions are reachable from an existing harness, which are not (gaps)
+- [x] Fuzz-gap map (`scripts/fuzz_gaps.py`, [gaps.md](results/fuzz/gaps.md), latest backtest date 2026-07-01): 21.9% of functions are reachable from any harness; among each project's top 2% by forecast per line, 45.6% (mean over projects). Worst coverage of high-risk code: OpenSC 6%, gpac 9%, curl 12%, wolfssl 16%. Top unreachable targets listed in `results/fuzz/gap_targets.csv`
+- [ ] Same map at HEAD (current code) for the live forecast
 - [ ] Local fuzzing rig (clang 18 + libFuzzer + ASan/UBSan in this container, CPU only): build one project's oss-fuzz harnesses, run them with coverage focused on forecast top-k functions (`-focus_function`, dictionaries, seeds), triage and dedupe crashes by stack
 - [ ] Head-to-head: same CPU budget, focused vs unfocused fuzzing on historical (pre-fix) versions; does focusing on the forecast rediscover known bugs faster?
 - [ ] New harnesses for high-risk functions no harness reaches

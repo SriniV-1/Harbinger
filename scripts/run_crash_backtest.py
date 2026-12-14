@@ -1,0 +1,124 @@
+"""Which functions will crash next? Backtest with crash-site labels.
+
+Label: a function is positive at cutoff t if its name is in the sanitizer crash
+state (top frames) of an OSS-Fuzz vulnerability whose fix commit lands in
+[t, t + horizon). Frame names that match more than MAX_MATCHES functions in the
+project (generic names such as `apply`) are skipped. Features are unchanged.
+
+Compares, on crash labels: the model trained on patch sites (the existing
+function model), a model trained on crash sites, and the baselines.
+"""
+from __future__ import annotations
+
+import argparse
+import pickle
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from harbinger.code.graph import short_name  # noqa: E402
+from harbinger.code.propagate import PROPAGATED_COLUMNS  # noqa: E402
+from harbinger.data.osv import normalize_repo  # noqa: E402
+from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
+from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top  # noqa: E402
+from harbinger.labels.root_cause import crash_index, frame_function  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, load_project  # noqa: E402
+from scripts.run_function_backtest import BASELINES, add_propagated, walk_forward  # noqa: E402
+
+MAX_MATCHES = 5
+TOP_FRAMES = 3
+
+
+def crash_events(url, fix_table, crashes, cache) -> pd.DataFrame:
+    """(fix_ts, frame) for every OSS-Fuzz vulnerability of the project with a crash state."""
+    p = load_project(url, fix_table, cache)
+    ts = p.fixes.groupby("sha")["fix_ts"].min()
+    fx = fix_table[(fix_table["repo"] == normalize_repo(url)) & fix_table["vuln_id"].isin(crashes)]
+    rows = []
+    for r in fx.itertuples():
+        if r.commit not in ts.index:
+            continue
+        for f in crashes[r.vuln_id].frames[:TOP_FRAMES]:
+            rows.append((ts[r.commit], frame_function(f), r.vuln_id))
+    return pd.DataFrame(rows, columns=["fix_ts", "frame", "vuln_id"])
+
+
+def crash_labels(d: pd.DataFrame, events: pd.DataFrame, horizon: int) -> np.ndarray:
+    out = np.zeros(len(d), dtype=int)
+    if events.empty:
+        return out
+    short = d["name"].map(short_name).to_numpy()
+    for t, idx in d.groupby("cutoff").indices.items():
+        end = t + pd.Timedelta(days=horizon)
+        names = set(events.loc[(events["fix_ts"] >= t) & (events["fix_ts"] < end), "frame"])
+        if not names:
+            continue
+        s = pd.Series(short[idx])
+        counts = s.value_counts()
+        ok = {n for n in names if 0 < counts.get(n, 0) <= MAX_MATCHES}
+        out[idx] = s.isin(ok).to_numpy().astype(int)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", default="configs/projects.yaml")
+    ap.add_argument("--cache", default=".cache")
+    ap.add_argument("--out", default="results/functions")
+    args = ap.parse_args()
+    cfg = load_config(args.config)
+    cache = Path(args.cache)
+    horizon = cfg["horizon_days"]
+    fix_table, _ = load_fix_table(cfg, cache)
+    crashes = crash_index(cache / "osv" / "OSS-Fuzz.zip")
+    frames = []
+    for url in cfg["projects"]:
+        slot = cache / "fdata" / (url.split("github.com/")[-1].replace("/", "__") + ".pkl")
+        d = pickle.loads(slot.read_bytes())
+        if not len(d):
+            continue
+        d["patch_label"] = d["label"]
+        d["crash_label"] = crash_labels(d, crash_events(url, fix_table, crashes, cache), horizon)
+        frames.append(d)
+    frames = add_propagated(frames, cache)
+    data = pd.concat(frames, ignore_index=True)
+    features = list(FUNCTION_FEATURES) + PROPAGATED_COLUMNS
+    print(f"{len(data):,} rows; crash positives {int(data['crash_label'].sum())}, "
+          f"patch positives {int(data['patch_label'].sum())}, both {int((data.crash_label & data.patch_label).sum())}",
+          flush=True)
+    feats_keep = features + ["path", "name", "project", "cutoff"]
+    patch = walk_forward(data[feats_keep].assign(label=data["patch_label"]), horizon, features=features)
+    crash = walk_forward(data[feats_keep].assign(label=data["crash_label"]), horizon, features=features)
+    p = crash.rename(columns={"p_model": "p_crash_model"})
+    assert (p["path"].to_numpy() == patch["path"].to_numpy()).all()
+    p["p_patch_model"] = patch["p_model"].to_numpy()
+    p["p_line_crash"] = p["p_crash_model"] / np.maximum(p["loc"], 1)
+    p["p_line_patch"] = p["p_patch_model"] / np.maximum(p["loc"], 1)
+    names = {"p_crash_model": "Model trained on crash sites", "p_patch_model": "Model trained on patch sites",
+             "p_fnhist": "Baseline: function fix history", "p_size": "Baseline: function size (LOC)",
+             "p_histsize": "Baseline: fix history, then size",
+             "p_line_crash": "Crash model per line", "p_line_patch": "Patch model per line"}
+    table = pd.DataFrame({names[c]: {"top 1%": recall_at_top(p, c, 0.01), "top 5%": recall_at_top(p, c, 0.05),
+                                     "20% of lines": recall_at_effort(p, c, 0.20)}
+                          for c in names}).T
+    ci = []
+    for a, b, f, eff in [("p_crash_model", "p_patch_model", 0.01, None), ("p_crash_model", "p_patch_model", 0.05, None),
+                         ("p_crash_model", "p_histsize", 0.05, None),
+                         ("p_line_crash", "p_line_patch", 0.20, "loc")]:
+        r = bootstrap_recall_diff(p, a, b, f, effort_col=eff)
+        ci.append({"model": names[a], "vs": names[b], "budget": f"{f:.0%}{' of lines' if eff else ''}",
+                   "diff": r["diff"], "95% CI": f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}]"})
+    lines = ["# Which functions will crash next? (crash-site labels)", "",
+             f"Positives: functions named in the top {TOP_FRAMES} crash frames of an OSS-Fuzz vulnerability fixed in the "
+             f"next {horizon} days ({int(p['label'].sum())} positives in {len(p):,} scored function-forecasts). "
+             "All models are scored on crash labels.", "",
+             table.to_markdown(floatfmt=".3f"), "", pd.DataFrame(ci).to_markdown(index=False, floatfmt="+.3f"), ""]
+    Path(args.out, "crash_summary.md").write_text("\n".join(lines))
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()
