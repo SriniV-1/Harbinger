@@ -1,4 +1,4 @@
-from foresight.code.sidecar import SIDECARS, Sidecar, sidecars_for
+from harbinger.code.sidecar import SIDECARS, Sidecar, sidecars_for
 
 
 def test_lookup_normalizes_urls():

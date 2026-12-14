@@ -1,6 +1,6 @@
 import pandas as pd
 
-from foresight.pipeline import drop_bulk_fixes
+from harbinger.pipeline import drop_bulk_fixes
 
 
 def test_bulk_fix_commits_are_dropped():

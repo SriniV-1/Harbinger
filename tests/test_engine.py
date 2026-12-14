@@ -1,6 +1,6 @@
 import pytest
 
-from foresight.code import parse as P
+from harbinger.code import parse as P
 
 pytestmark = pytest.mark.skipif(P._engine is None, reason="C++ engine not built (engine/build.sh)")
 

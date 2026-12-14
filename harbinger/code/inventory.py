@@ -8,6 +8,7 @@ cutoffs).
 from __future__ import annotations
 
 import os
+import io
 import pickle
 import subprocess
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
@@ -101,6 +102,15 @@ def read_blobs(repo_dir: Path, oids: list[str]) -> dict[str, bytes]:
     return out
 
 
+class _RenamingUnpickler(pickle.Unpickler):
+    """Reads caches written before the package was renamed (foresight -> harbinger)."""
+
+    def find_class(self, module: str, name: str):
+        if module == "foresight" or module.startswith("foresight."):
+            module = "harbinger" + module[len("foresight"):]
+        return super().find_class(module, name)
+
+
 class BlobCache:
     """blob id -> parsed functions, persisted per repository."""
 
@@ -108,7 +118,7 @@ class BlobCache:
         self.path = path
         self.data: dict[str, list[Function]] = {}
         if path.exists():
-            stored = pickle.loads(path.read_bytes())
+            stored = _RenamingUnpickler(io.BytesIO(path.read_bytes())).load()
             if isinstance(stored, dict) and stored.get("__version__") == PARSER_VERSION:
                 self.data = stored["blobs"]
         self.dirty = False

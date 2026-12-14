@@ -1,8 +1,8 @@
 import numpy as np
 
-from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker, RandomAttacker
-from foresight.netsim.env import AttackEnv
-from foresight.netsim.generator import generate
+from harbinger.netsim.attackers import GreedyAttacker, PlannerAttacker, RandomAttacker
+from harbinger.netsim.env import AttackEnv
+from harbinger.netsim.generator import generate
 
 
 def win_rate(policy_cls, n=60, decoys=None):
@@ -40,7 +40,7 @@ def test_decoy_credential_on_entry_catches_planner():
 
 
 def test_stackelberg_beats_random_placement():
-    from foresight.netsim.defender import evaluate, place_random, place_stackelberg
+    from harbinger.netsim.defender import evaluate, place_random, place_stackelberg
     s_c = r_c = 0.0
     for i in range(3):
         net = generate(seed=500 + i)
@@ -50,7 +50,7 @@ def test_stackelberg_beats_random_placement():
 
 
 def test_decoys_do_not_mutate_original_network():
-    from foresight.netsim.defender import Decoy, apply
+    from harbinger.netsim.defender import Decoy, apply
     net = generate(seed=1)
     n_hosts, n_acc = len(net.hosts), len(net.accounts)
     apply(net, [Decoy("cred", net.entry_hosts[0], 0), Decoy("host", 5)])
@@ -58,9 +58,9 @@ def test_decoys_do_not_mutate_original_network():
 
 
 def test_learned_attacker_features_flag_lonely_dc_credentials():
-    from foresight.netsim.defender import Decoy, apply
-    from foresight.netsim.env import Action, AttackEnv
-    from foresight.netsim.learned import action_features
+    from harbinger.netsim.defender import Decoy, apply
+    from harbinger.netsim.env import Action, AttackEnv
+    from harbinger.netsim.learned import action_features
     net = generate(seed=2)
     dc = next(h.id for h in net.hosts if h.zone == "dc")
     e = net.entry_hosts[0]
@@ -74,7 +74,7 @@ def test_learned_attacker_features_flag_lonely_dc_credentials():
 
 
 def test_realistic_decoys_remove_tells():
-    from foresight.netsim.defender import Decoy, apply
+    from harbinger.netsim.defender import Decoy, apply
     net = generate(seed=4)
     srv = next(h.id for h in net.hosts if h.zone == "server" and net.sessions[h.id])
     ws = net.entry_hosts[0]
@@ -92,7 +92,7 @@ def test_defender_policy_samples_distinct_decoys_and_learns_preference():
 
     import torch
 
-    from foresight.netsim.learned_defender import DefenderNet, sample_placement
+    from harbinger.netsim.learned_defender import DefenderNet, sample_placement
     net = generate(seed=6)
     rng = np.random.default_rng(0)
     pol = DefenderNet()

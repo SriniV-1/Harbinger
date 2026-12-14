@@ -16,7 +16,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.pipeline import load_fix_table  # noqa: E402
+from harbinger.pipeline import load_fix_table  # noqa: E402
 
 
 def main():

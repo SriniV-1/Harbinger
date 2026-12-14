@@ -2,8 +2,8 @@
 
 import pandas as pd
 
-from foresight.forecast.backtest import walk_forward
-from foresight.forecast.features import FEATURE_COLUMNS, build_features
+from harbinger.forecast.backtest import walk_forward
+from harbinger.forecast.features import FEATURE_COLUMNS, build_features
 
 T = pd.Timestamp("2024-01-01", tz="UTC")
 
@@ -58,8 +58,8 @@ def test_walk_forward_trains_only_on_closed_windows():
 
 def test_ranker_probabilities_are_valid():
     import numpy as np
-    from foresight.forecast.backtest import ranker_probabilities
-    from foresight.forecast.features import FEATURE_COLUMNS
+    from harbinger.forecast.backtest import ranker_probabilities
+    from harbinger.forecast.features import FEATURE_COLUMNS
     rng = np.random.default_rng(0)
     rows = []
     for c in pd.date_range("2022-01-01", periods=4, freq="3MS", tz="UTC"):

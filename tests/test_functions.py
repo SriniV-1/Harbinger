@@ -1,4 +1,4 @@
-from foresight.data.functions import function_name, parse_diff
+from harbinger.data.functions import function_name, parse_diff
 
 DIFF = """diff --git a/src/isomedia/box_code_base.c b/src/isomedia/box_code_base.c
 --- a/src/isomedia/box_code_base.c

@@ -9,7 +9,7 @@ Strategies:
   busiest      honey credentials on the hosts with the most cached sessions
   predicted    simulate the attacker population on the undefended network,
                forecast which hosts attackers will act on next, and plant
-               honey credentials there (Foresight's live horizon)
+               honey credentials there (Harbinger's live horizon)
   stackelberg  greedy best response: add, one at a time, the candidate decoy
                that most raises the simulated catch rate against the population
 """

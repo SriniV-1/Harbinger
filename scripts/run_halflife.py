@@ -18,10 +18,10 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.netsim.defender import REALISTIC, apply, place_random, place_stackelberg  # noqa: E402
-from foresight.netsim.env import AttackEnv  # noqa: E402
-from foresight.netsim.generator import generate  # noqa: E402
-from foresight.netsim.learned import LearnedAttacker, PolicyNet, episode_reward, ppo_update  # noqa: E402
+from harbinger.netsim.defender import REALISTIC, apply, place_random, place_stackelberg  # noqa: E402
+from harbinger.netsim.env import AttackEnv  # noqa: E402
+from harbinger.netsim.generator import generate  # noqa: E402
+from harbinger.netsim.learned import LearnedAttacker, PolicyNet, episode_reward, ppo_update  # noqa: E402
 
 CHECKPOINTS = [0, 48, 96, 192, 480, 960, 1920]
 

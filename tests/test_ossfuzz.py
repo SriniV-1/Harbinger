@@ -1,4 +1,4 @@
-from foresight.code.ossfuzz import lookup
+from harbinger.code.ossfuzz import lookup
 
 
 def test_lookup_handles_org_moves_but_not_ambiguity():

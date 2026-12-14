@@ -22,9 +22,9 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
-from foresight.forecast.metrics import bootstrap_recall_diff, score  # noqa: E402
-from foresight.models.gnn import Scaler, predict, to_graph, train  # noqa: E402
+from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
+from harbinger.forecast.metrics import bootstrap_recall_diff, score  # noqa: E402
+from harbinger.models.gnn import Scaler, predict, to_graph, train  # noqa: E402
 
 
 def load(cache: Path):

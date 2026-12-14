@@ -13,14 +13,14 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.forecast.backtest import feature_importance, walk_forward  # noqa: E402
-from foresight.forecast.metrics import calibration_table, score  # noqa: E402
-from foresight.forecast.report import calibration_plot, per_project  # noqa: E402
-from foresight.pipeline import (  # noqa: E402
+from harbinger.forecast.backtest import feature_importance, walk_forward  # noqa: E402
+from harbinger.forecast.metrics import calibration_table, score  # noqa: E402
+from harbinger.forecast.report import calibration_plot, per_project  # noqa: E402
+from harbinger.pipeline import (  # noqa: E402
     features_for, load_config, load_fix_table, load_projects, quarterly_cutoffs,
 )
 
-MODELS = {"p_model": "Foresight model", "p_rank": "Experimental: LambdaRank + isotonic", "p_fixhist": "Baseline: past fix count", "p_churn": "Baseline: recent churn"}
+MODELS = {"p_model": "Harbinger model", "p_rank": "Experimental: LambdaRank + isotonic", "p_fixhist": "Baseline: past fix count", "p_churn": "Baseline: recent churn"}
 
 
 def main() -> None:
@@ -86,13 +86,13 @@ def main() -> None:
         "",
         overall.to_markdown(floatfmt=".4f"),
         "",
-        f"Foresight had the best Brier score on {wins_brier}/{n} cutoffs and the best top-1% recall on {wins_r1}/{n}.",
+        f"Harbinger had the best Brier score on {wins_brier}/{n} cutoffs and the best top-1% recall on {wins_r1}/{n}.",
         "",
         "Labels are OSS-Fuzz security bugs (mostly memory-safety) with a fix commit on the default branch. "
         "The feature set was chosen after comparing a small number of variants on these same cutoffs, "
         "so treat these numbers as optimistic; the sealed weekly forecasts are the unbiased test.",
         "",
-        "## Calibration (Foresight model, deciles)",
+        "## Calibration (Harbinger model, deciles)",
         "",
         calib.to_markdown(floatfmt=".4f"),
         "",

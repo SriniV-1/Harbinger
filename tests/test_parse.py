@@ -1,4 +1,4 @@
-from foresight.code.parse import parse_functions
+from harbinger.code.parse import parse_functions
 
 C_SRC = b"""
 static int parse_hdr(const unsigned char *buf, size_t len, struct hdr *h) {
@@ -63,7 +63,7 @@ LIB_NAMESPACE_EXIT
 
 
 def test_harness_paths():
-    from foresight.code.inventory import _vendored, is_harness_path
+    from harbinger.code.inventory import _vendored, is_harness_path
     assert is_harness_path("examples/llvmfuzz.c") and not _vendored("examples/llvmfuzz.c")
     assert is_harness_path("src/test/OpenEXRFuzzTest/oss-fuzz/x.cc")
     assert _vendored("third_party/zlib/fuzz/f.c")

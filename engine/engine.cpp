@@ -1,4 +1,4 @@
-// Foresight engine: C++ port of foresight/code/parse.py's per-function extraction.
+// Harbinger engine: C++ port of harbinger/code/parse.py's per-function extraction.
 //
 // Walks tree-sitter syntax trees through the C API (no Python objects per
 // node), which is where the Python version spends ~90% of its time. Output
@@ -243,7 +243,7 @@ py::list parse(const std::string &src, const std::string &lang) {
 }  // namespace
 
 PYBIND11_MODULE(_engine, m) {
-  m.doc() = "Foresight C++ engine: tree-sitter function extraction";
+  m.doc() = "Harbinger C++ engine: tree-sitter function extraction";
   m.def("parse", &parse, py::arg("source"), py::arg("lang"),
         "Function records (dicts) for C ('c') or C++ ('cpp') source bytes");
 }

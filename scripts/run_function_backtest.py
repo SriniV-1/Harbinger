@@ -22,21 +22,21 @@ from sklearn.linear_model import LogisticRegression
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.code.fix_map import map_fixes  # noqa: E402
-from foresight.code.graph import GRAPH_FEATURES, build_edges, graph_features  # noqa: E402
-from foresight.code.propagate import PROPAGATED_COLUMNS, propagated_features  # noqa: E402
-from foresight.code.inventory import BlobCache, commit_before, function_inventory  # noqa: E402
-from foresight.code.sidecar import SidecarHarnesses  # noqa: E402
-from foresight.code.ossfuzz import OSS_FUZZ_URL, external_harnesses, project_index  # noqa: E402
-from foresight.data.git_history import clone_or_update, files_at  # noqa: E402
-from foresight.forecast.hybrid import hybrid_score  # noqa: E402
-from foresight.forecast.candidates import filter_candidates  # noqa: E402
-from foresight.forecast.features import build_features  # noqa: E402
-from foresight.forecast.function_features import (  # noqa: E402
+from harbinger.code.fix_map import map_fixes  # noqa: E402
+from harbinger.code.graph import GRAPH_FEATURES, build_edges, graph_features  # noqa: E402
+from harbinger.code.propagate import PROPAGATED_COLUMNS, propagated_features  # noqa: E402
+from harbinger.code.inventory import BlobCache, commit_before, function_inventory  # noqa: E402
+from harbinger.code.sidecar import SidecarHarnesses  # noqa: E402
+from harbinger.code.ossfuzz import OSS_FUZZ_URL, external_harnesses, project_index  # noqa: E402
+from harbinger.data.git_history import clone_or_update, files_at  # noqa: E402
+from harbinger.forecast.hybrid import hybrid_score  # noqa: E402
+from harbinger.forecast.candidates import filter_candidates  # noqa: E402
+from harbinger.forecast.features import build_features  # noqa: E402
+from harbinger.forecast.function_features import (  # noqa: E402
     FUNCTION_FEATURES, build_function_features, function_fix_table,
 )
-from foresight.forecast.metrics import bootstrap_recall_diff, recall_at_effort, score  # noqa: E402
-from foresight.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs  # noqa: E402
+from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, score  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs  # noqa: E402
 
 BASELINES = {
     "p_fnhist": ["fn_sec_fixes_all", "name_sec_fixes_all"],
@@ -46,7 +46,7 @@ BASELINES = {
     "p_complexity": ["cyclomatic"],
 }
 NAMES = {
-    "p_model": "Foresight function model", "p_fnhist": "Baseline: function fix history",
+    "p_model": "Harbinger function model", "p_fnhist": "Baseline: function fix history",
     "p_filehist": "Baseline: file fix history", "p_churn": "Baseline: file churn",
     "p_size": "Baseline: function size (LOC)", "p_complexity": "Baseline: cyclomatic complexity",
     "p_histsize": "Baseline: fix history, then size",
@@ -228,11 +228,11 @@ def effort_tables(preds: pd.DataFrame, cols: list[str]):
     for c in lw_cols:
         p[c + "_density"] = p[c] / loc
     p["p_fnhist_density"] = p["p_fnhist"] / loc
-    names = {**NAMES, "p_model_density": "Foresight per line", "p_fnhist_density": "Fix history per line"}
+    names = {**NAMES, "p_model_density": "Harbinger per line", "p_fnhist_density": "Fix history per line"}
     for c in lw_cols:
         a = c.removeprefix("p_model_lw")
-        names[c] = f"Foresight trained with 1/LOC^{a} weights"
-        names[c + "_density"] = f"Foresight trained with 1/LOC^{a} weights, per line"
+        names[c] = f"Harbinger trained with 1/LOC^{a} weights"
+        names[c + "_density"] = f"Harbinger trained with 1/LOC^{a} weights, per line"
     all_cols = [*cols, "p_model_density", "p_fnhist_density", *lw_cols, *[c + "_density" for c in lw_cols]]
     table = pd.DataFrame(
         {names[c]: {f"recall @ {f:.0%} of lines": recall_at_effort(p, c, f) for f in EFFORT_FRACS} for c in all_cols}

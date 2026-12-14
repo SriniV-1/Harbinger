@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from foresight.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top
+from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top
 
 
 def _df():

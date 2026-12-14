@@ -6,16 +6,16 @@ Projects: 24 · evaluation cutoffs: 19 (2022-01-01 to 2026-07-01) · horizon: 90
 
 |                                     |   brier |   avg_precision |   recall_top1pct |   recall_top5pct |   positives |       files |
 |:------------------------------------|--------:|----------------:|-----------------:|-----------------:|------------:|------------:|
-| Foresight model                     |  0.0018 |          0.0584 |           0.1552 |           0.3944 |    464.0000 | 248960.0000 |
+| Harbinger model                     |  0.0018 |          0.0584 |           0.1552 |           0.3944 |    464.0000 | 248960.0000 |
 | Experimental: LambdaRank + isotonic |  0.0019 |          0.0293 |           0.1616 |           0.4009 |    464.0000 | 248960.0000 |
 | Baseline: past fix count            |  0.0019 |          0.0357 |           0.1595 |           0.3319 |    464.0000 | 248960.0000 |
 | Baseline: recent churn              |  0.0018 |          0.0228 |           0.1595 |           0.3858 |    464.0000 | 248960.0000 |
 
-Foresight had the best Brier score on 11/19 cutoffs and the best top-1% recall on 2/19.
+Harbinger had the best Brier score on 11/19 cutoffs and the best top-1% recall on 2/19.
 
 Labels are OSS-Fuzz security bugs (mostly memory-safety) with a fix commit on the default branch. The feature set was chosen after comparing a small number of variants on these same cutoffs, so treat these numbers as optimistic; the sealed weekly forecasts are the unbiased test.
 
-## Calibration (Foresight model, deciles)
+## Calibration (Harbinger model, deciles)
 
 |   bin |   mean_forecast |   observed_rate |          n |
 |------:|----------------:|----------------:|-----------:|

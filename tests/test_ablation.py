@@ -1,6 +1,6 @@
-from foresight.code.graph import GRAPH_FEATURES
-from foresight.code.propagate import PROPAGATED_COLUMNS
-from foresight.forecast.function_features import FUNCTION_FEATURES
+from harbinger.code.graph import GRAPH_FEATURES
+from harbinger.code.propagate import PROPAGATED_COLUMNS
+from harbinger.forecast.function_features import FUNCTION_FEATURES
 from scripts.run_function_backtest import ablate
 
 

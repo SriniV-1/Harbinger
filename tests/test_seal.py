@@ -4,7 +4,7 @@ import json
 
 import pandas as pd
 
-from foresight.seal import verify_hashes, write_manifest
+from harbinger.seal import verify_hashes, write_manifest
 from scripts.score_forecasts import label
 
 
@@ -29,7 +29,7 @@ def test_label_uses_only_fixes_inside_window():
 
 def test_recall_ranks_within_each_forecast():
     import pandas as pd
-    from foresight.forecast.metrics import recall_at_top
+    from harbinger.forecast.metrics import recall_at_top
     # Cutoff 1 has uniformly high scores, cutoff 2 low; the positive in cutoff 2
     # is its top file and must count as a hit even though cutoff 1 outranks it.
     df = pd.DataFrame({
@@ -44,7 +44,7 @@ def test_recall_ranks_within_each_forecast():
 def test_bootstrap_diff_detects_clear_winner():
     import numpy as np
     import pandas as pd
-    from foresight.forecast.metrics import bootstrap_recall_diff
+    from harbinger.forecast.metrics import bootstrap_recall_diff
     rng = np.random.default_rng(0)
     rows = []
     for g in range(40):
@@ -60,7 +60,7 @@ def test_bootstrap_diff_detects_clear_winner():
 
 def test_ties_are_not_broken_by_row_order():
     import pandas as pd
-    from foresight.forecast.metrics import recall_at_top
+    from harbinger.forecast.metrics import recall_at_top
     # 1,000 tied rows; the only positive is first in row order.
     df = pd.DataFrame({"project": "p", "label": [1] + [0] * 999, "s": 0.0})
     hits = [recall_at_top(df.iloc[:n], "s", 0.01) for n in range(900, 1000, 7)]

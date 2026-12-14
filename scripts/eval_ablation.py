@@ -9,7 +9,7 @@ Each variant is compared to the full model on the same rows (paired cluster boot
 import numpy as np
 import pandas as pd
 
-from foresight.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top
+from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top
 
 FD = ".cache/fdata/"
 full = pd.read_pickle(FD + "predictions_propagated.pkl")

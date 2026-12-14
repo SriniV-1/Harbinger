@@ -3,8 +3,8 @@
 Run after: python scripts/run_function_backtest.py --propagate --tier-model --tag _tier
 """
 import pandas as pd, numpy as np
-from foresight.forecast.hybrid import has_history
-from foresight.forecast.metrics import recall_at_top, bootstrap_recall_diff
+from harbinger.forecast.hybrid import has_history
+from harbinger.forecast.metrics import recall_at_top, bootstrap_recall_diff
 p=pd.read_pickle('.cache/fdata/predictions_tier_propagated.pkl')
 h=has_history(p).to_numpy(float)
 print('tier rows with p_tier', p.p_tier.notna().sum(), 'tier rows', int(h.sum()))

@@ -6,7 +6,7 @@ Recall is measured within each project's ranking for each forecast date.
 
 |                                 |   brier |   avg_precision |   recall_top1pct |   recall_top5pct |   positives |        files |
 |:--------------------------------|--------:|----------------:|-----------------:|-----------------:|------------:|-------------:|
-| Foresight function model        |  0.0003 |          0.0058 |           0.1036 |           0.3011 |    724.0000 | 2840656.0000 |
+| Harbinger function model        |  0.0003 |          0.0058 |           0.1036 |           0.3011 |    724.0000 | 2840656.0000 |
 | Baseline: function fix history  |  0.0004 |          0.0026 |           0.1271 |           0.2942 |    724.0000 | 2840656.0000 |
 | Baseline: file fix history      |  0.0004 |          0.0015 |           0.0566 |           0.2169 |    724.0000 | 2840656.0000 |
 | Baseline: file churn            |  0.0003 |          0.0005 |           0.0525 |           0.1782 |    724.0000 | 2840656.0000 |

@@ -1,8 +1,8 @@
 import numpy as np
 
-from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker
-from foresight.netsim.generator import generate
-from foresight.netsim.live_defense import last_host_scorer, random_scorer, run_live
+from harbinger.netsim.attackers import GreedyAttacker, PlannerAttacker
+from harbinger.netsim.generator import generate
+from harbinger.netsim.live_defense import last_host_scorer, random_scorer, run_live
 
 
 def _oracle(attacker_cls):

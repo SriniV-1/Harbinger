@@ -18,11 +18,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.forecast.metrics import score  # noqa: E402
-from foresight.pipeline import load_config, load_fix_table, load_projects  # noqa: E402
-from foresight.seal import verify_hashes  # noqa: E402
+from harbinger.forecast.metrics import score  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, load_projects  # noqa: E402
+from harbinger.seal import verify_hashes  # noqa: E402
 
-MODELS = {"p_model": "Foresight", "p_fixhist": "Past fix count", "p_churn": "Recent churn"}
+MODELS = {"p_model": "Harbinger", "p_fixhist": "Past fix count", "p_churn": "Recent churn"}
 
 
 def label(forecast: pd.DataFrame, fixes_by_project: dict[str, pd.DataFrame],
@@ -76,7 +76,7 @@ def main() -> None:
         row = {"Forecast": meta["forecast_date"], "Window ends": meta["window_end"]}
         if (folder / "score.json").exists():
             s = json.loads((folder / "score.json").read_text())
-            row["Files fixed"] = s["Foresight"]["positives"]
+            row["Files fixed"] = s["Harbinger"]["positives"]
             for name in MODELS.values():
                 row[f"{name} top-1%"] = f"{s[name]['recall_top1pct']:.1%}"
         else:

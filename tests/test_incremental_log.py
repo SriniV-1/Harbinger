@@ -1,7 +1,7 @@
 import os
 import subprocess
 
-from foresight.data.git_history import commit_log
+from harbinger.data.git_history import commit_log
 
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}

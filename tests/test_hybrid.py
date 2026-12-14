@@ -1,7 +1,7 @@
 import pandas as pd
 
-from foresight.forecast.hybrid import has_history, hybrid_score
-from foresight.forecast.metrics import recall_at_top
+from harbinger.forecast.hybrid import has_history, hybrid_score
+from harbinger.forecast.metrics import recall_at_top
 
 
 def _df():

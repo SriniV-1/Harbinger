@@ -15,11 +15,11 @@ import torch
 from lightgbm import LGBMClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker, RandomAttacker  # noqa: E402
-from foresight.netsim.env import Action  # noqa: E402
-from foresight.netsim.forecaster import FEATURES, bootstrap_topk, record, topk_accuracy  # noqa: E402
-from foresight.netsim.generator import generate  # noqa: E402
-from foresight.netsim.learned import LearnedAttacker, PolicyNet  # noqa: E402
+from harbinger.netsim.attackers import GreedyAttacker, PlannerAttacker, RandomAttacker  # noqa: E402
+from harbinger.netsim.env import Action  # noqa: E402
+from harbinger.netsim.forecaster import FEATURES, bootstrap_topk, record, topk_accuracy  # noqa: E402
+from harbinger.netsim.generator import generate  # noqa: E402
+from harbinger.netsim.learned import LearnedAttacker, PolicyNet  # noqa: E402
 
 
 def ppo_factory(path: Path):
@@ -79,7 +79,7 @@ def run_level(q, train_nets, test_nets, seen, args, rows, sweep, t0):
         te["p_uniform"] = 0.0
         ncand = te.groupby("decision").size().mean()
         nhost = te.groupby("decision")["host"].nunique().mean()
-        for col, label in [("p_model", "Foresight next-move model"), ("p_greedy_rule", "Greedy attacker's own rule"),
+        for col, label in [("p_model", "Harbinger next-move model"), ("p_greedy_rule", "Greedy attacker's own rule"),
                            ("p_last_host", "Stay near last host"), ("p_uniform", "Uniform guess")]:
             if col in ("p_model", "p_last_host"):
                 lo, hi = bootstrap_topk(te, col, 3, "host")
