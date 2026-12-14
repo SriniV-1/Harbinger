@@ -38,6 +38,10 @@ The same question asked per function (24 projects, 19 quarters, 2.84M function-f
 
 Top-k recall lets a ranker take big functions for free, so we also charge for every line read. Ranked by forecast per line, Harbinger finds 34.3% of fixed functions after reading 20% of each project's code. The hybrid (previously fixed functions first, then the model per line) finds **35.9%**, vs 24.6% for "fix history, then size" (+11.3 pts, 95% CI +5.3 to +18.0); at 5% of lines the two tie.
 
+### Where will fuzzers crash next?
+
+Only 39% of security patches touch a function in the sanitizer's crash stack, so we also forecast crash sites directly: functions named in the top crash frames of an OSS-Fuzz bug fixed in the next 90 days. Trained on those labels, the model finds **27.4%** of next quarter's crash sites in each project's top 1% of functions, against 12.9% for the patch-trained model and 12.8% for the best baseline (+14.5 pts, 95% CI +9.8 to +19.4); 52.6% in the top 5% ([crash_summary.md](results/functions/crash_summary.md)). This ranking is what the fuzzing work aims with.
+
 ### Network level: attacker vs defender self-play
 
 A seeded enterprise-network simulator (DMZ, workstations, servers, domain controllers; exploitable services, admin rights, cached credentials) with scripted attackers (including a BloodHound-style planner), a PPO-trained attacker, and decoy defenders. Results in [results/netsim/](results/netsim/):
