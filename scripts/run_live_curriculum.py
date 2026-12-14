@@ -52,6 +52,7 @@ def main():
     ap.add_argument("--eps", type=int, default=24)
     ap.add_argument("--threads", type=int, default=1)
     ap.add_argument("--out", default="results/netsim")
+    ap.add_argument("--tag", default="")
     args = ap.parse_args()
     torch.set_num_threads(args.threads)
     torch.manual_seed(args.seed)
@@ -101,7 +102,7 @@ def main():
             clf = fit(pd.concat([scripted, seen], ignore_index=True))
         rows.append(score_now(p, done))
     out = Path(args.out)
-    pd.DataFrame(rows).to_csv(out / f"live_curriculum_{args.defender}_s{args.seed}.csv", index=False)
+    pd.DataFrame(rows).to_csv(out / f"live_curriculum{args.tag}_{args.defender}_s{args.seed}.csv", index=False)
 
 
 if __name__ == "__main__":
