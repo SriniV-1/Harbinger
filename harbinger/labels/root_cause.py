@@ -27,7 +27,7 @@ from ..data.osv import normalize_repo
 CRASH_TYPE = re.compile(r"Crash type:\s*(.+)")
 LABEL_COLUMNS = ["vuln_id", "sha", "project", "root_path", "root_function", "relation",
                  "confidence", "reason", "reviewer"]
-RELATIONS = ("crash_frame", "patched_not_crash", "caller_of_crash", "elsewhere")
+RELATIONS = ("crash_frame", "patched_not_crash", "caller_of_crash", "elsewhere", "wrong_commit")
 
 
 @dataclass

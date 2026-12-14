@@ -16,7 +16,8 @@ Never report a bug or publish a vulnerability without Srini's explicit go-ahead.
 - [ ] Head-to-head: same CPU budget, focused vs unfocused fuzzing on historical (pre-fix) versions; does focusing on the forecast rediscover known bugs faster?
 - [ ] New harnesses for high-risk functions no harness reaches
 - [ ] Campaign on current HEAD of several projects; triage, minimize, write private reports (held for Srini's go-ahead)
-- [ ] Reviewed root-cause labels for the ambiguous fixes (40 review packets in `results/labels/packets/`), written labeling guide
+- [x] Reviewed root-cause labels, first batch ([labels](data/root_cause_labels.csv), [guide](data/LABELING_GUIDE.md)): 22 of the 40 ambiguous packets. The defect sat in a crash frame 4 times, in a caller 2, in a patched non-crash function 10, and 6 OSV 'fix commits' (27%) do not fix the crash at all (unrelated feature or cleanup commits). Since ambiguous cases are ~77% of fixes, a rough estimate is that one in five OSS-Fuzz fix commits in this set is mis-attributed (n=22, wide uncertainty)
+- [ ] Second batch: the remaining 18 packets plus 60 more; detect wrong commits automatically (crash frames absent from the patch and from the commit message) and re-run the backtest without them
 
 **Hard mode, free compute only.** No paid APIs or paid cloud: everything runs on CPU in this container or in free GitHub Actions minutes.
 
