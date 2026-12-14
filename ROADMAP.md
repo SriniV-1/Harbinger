@@ -15,7 +15,7 @@ MVP demo target: **January 18, 2027**. First sealed forecast: **Monday, December
 - [x] Ranking objective (LightGBM lambdarank per project) and isotonic calibration; compare in backtest. Mixed: best top-1% recall (15.1% vs 13.7% classifier) but AP 0.026 vs 0.062 and top-5% 33.8% vs 35.7%. Kept as experimental column (`with_ranker=True`); classifier stays the forecast model. Also fixed a metric bug: top-k recall now ranks within each forecast date, not pooled across dates
 - [x] Backtest report with calibration plot and per-project breakdown (`--report-only` rebuilds it from cached predictions)
 - [x] Investigate lowest-confidence decile: all 52 'missed' fixes were one fluent-bit commit bumping vendored `lib/onigmo`. Now dropping fix commits touching >20 files (6 of 821 commits, 395 file labels). After: bottom 20% of files had zero fixes; model top-5% recall 39.4% vs churn 38.4%, fix-count 33.8%; ranker 40.1%
-- [ ] First live sealed forecast committed by the Action on Dec 21 (needs repo Actions enabled)
+- [x] First live sealed forecast committed by the Action on Dec 14, 2026 (15,179 file forecasts, OpenTimestamps proof `forecasts/2026-12-14/manifest.json.ots`); scored after its 90-day horizon in March 2027
 
 ## H2: function-level code graphs + GNN
 
