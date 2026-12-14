@@ -36,3 +36,13 @@ def test_agreement_flags_crash_site_vs_patch_site():
     assert a.loc["V1", "crash_frame_patched"] and not a.loc["V1", "top_frame_patched"]
     assert a.loc["V1", "first_patched_frame"] == "decode_number"
     assert not a.loc["V2", "crash_frame_patched"]
+
+
+def test_label_file_is_valid():
+    from pathlib import Path
+
+    from harbinger.labels.root_cause import RELATIONS, load_labels
+    d = load_labels(Path("data/root_cause_labels.csv"))
+    assert len(d) >= 20
+    assert set(d["relation"]) <= set(RELATIONS)
+    assert d["sha"].notna().all() and not d.duplicated(["vuln_id", "sha"]).any()
