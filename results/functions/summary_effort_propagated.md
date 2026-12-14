@@ -6,7 +6,7 @@ Recall is measured within each project's ranking for each forecast date.
 
 |                                  |   brier |   avg_precision |   recall_top1pct |   recall_top5pct |   positives |        files |
 |:---------------------------------|--------:|----------------:|-----------------:|-----------------:|------------:|-------------:|
-| Foresight function model         |  0.0003 |          0.0061 |           0.1036 |           0.2983 |    724.0000 | 2840656.0000 |
+| Harbinger function model         |  0.0003 |          0.0061 |           0.1036 |           0.2983 |    724.0000 | 2840656.0000 |
 | Baseline: function fix history   |  0.0004 |          0.0026 |           0.1008 |           0.1809 |    724.0000 | 2840656.0000 |
 | Baseline: file fix history       |  0.0004 |          0.0015 |           0.0331 |           0.1340 |    724.0000 | 2840656.0000 |
 | Baseline: file churn             |  0.0003 |          0.0005 |           0.0262 |           0.1340 |    724.0000 | 2840656.0000 |
@@ -37,54 +37,54 @@ A reviewer reads functions in ranked order until a budget of lines is spent. Ran
 
 |                                                    |   recall @ 1% of lines |   recall @ 5% of lines |   recall @ 20% of lines |
 |:---------------------------------------------------|-----------------------:|-----------------------:|------------------------:|
-| Foresight function model                           |                  0.021 |                  0.072 |                   0.275 |
+| Harbinger function model                           |                  0.021 |                  0.072 |                   0.275 |
 | Baseline: function fix history                     |                  0.029 |                  0.108 |                   0.271 |
 | Baseline: file fix history                         |                  0.018 |                  0.086 |                   0.329 |
 | Baseline: file churn                               |                  0.023 |                  0.093 |                   0.329 |
 | Baseline: function size (LOC)                      |                  0.003 |                  0.021 |                   0.145 |
 | Baseline: cyclomatic complexity                    |                  0.003 |                  0.019 |                   0.144 |
 | Baseline: fix history, then size                   |                  0.022 |                  0.102 |                   0.246 |
-| Foresight per line                                 |                  0.032 |                  0.110 |                   0.343 |
+| Harbinger per line                                 |                  0.032 |                  0.110 |                   0.343 |
 | Fix history per line                               |                  0.023 |                  0.086 |                   0.253 |
-| Foresight trained with 1/LOC^0.5 weights           |                  0.018 |                  0.075 |                   0.269 |
-| Foresight trained with 1/LOC^1 weights             |                  0.023 |                  0.081 |                   0.282 |
-| Foresight trained with 1/LOC^0.5 weights, per line |                  0.028 |                  0.099 |                   0.326 |
-| Foresight trained with 1/LOC^1 weights, per line   |                  0.026 |                  0.115 |                   0.334 |
+| Harbinger trained with 1/LOC^0.5 weights           |                  0.018 |                  0.075 |                   0.269 |
+| Harbinger trained with 1/LOC^1 weights             |                  0.023 |                  0.081 |                   0.282 |
+| Harbinger trained with 1/LOC^0.5 weights, per line |                  0.028 |                  0.099 |                   0.326 |
+| Harbinger trained with 1/LOC^1 weights, per line   |                  0.026 |                  0.115 |                   0.334 |
 
 | model                                              | vs                               | lines read   |   recall diff | 95% CI           |   P(model better) |
 |:---------------------------------------------------|:---------------------------------|:-------------|--------------:|:-----------------|------------------:|
-| Foresight function model                           | Baseline: function fix history   | 5%           |        -0.036 | [-0.071, -0.003] |            +0.017 |
-| Foresight function model                           | Baseline: function fix history   | 20%          |        +0.004 | [-0.056, +0.068] |            +0.540 |
-| Foresight function model                           | Fix history per line             | 5%           |        -0.014 | [-0.057, +0.032] |            +0.253 |
-| Foresight function model                           | Fix history per line             | 20%          |        +0.022 | [-0.053, +0.097] |            +0.715 |
-| Foresight function model                           | Baseline: fix history, then size | 5%           |        -0.030 | [-0.065, +0.003] |            +0.034 |
-| Foresight function model                           | Baseline: fix history, then size | 20%          |        +0.029 | [-0.032, +0.093] |            +0.815 |
-| Foresight function model                           | Baseline: function size (LOC)    | 5%           |        +0.051 | [+0.023, +0.086] |            +1.000 |
-| Foresight function model                           | Baseline: function size (LOC)    | 20%          |        +0.130 | [+0.079, +0.191] |            +1.000 |
-| Foresight per line                                 | Baseline: function fix history   | 5%           |        +0.003 | [-0.039, +0.044] |            +0.539 |
-| Foresight per line                                 | Baseline: function fix history   | 20%          |        +0.072 | [+0.007, +0.144] |            +0.984 |
-| Foresight per line                                 | Fix history per line             | 5%           |        +0.025 | [-0.022, +0.075] |            +0.840 |
-| Foresight per line                                 | Fix history per line             | 20%          |        +0.090 | [+0.011, +0.171] |            +0.987 |
-| Foresight per line                                 | Baseline: fix history, then size | 5%           |        +0.008 | [-0.035, +0.051] |            +0.636 |
-| Foresight per line                                 | Baseline: fix history, then size | 20%          |        +0.097 | [+0.027, +0.173] |            +0.997 |
-| Foresight per line                                 | Baseline: function size (LOC)    | 5%           |        +0.090 | [+0.052, +0.135] |            +1.000 |
-| Foresight per line                                 | Baseline: function size (LOC)    | 20%          |        +0.198 | [+0.124, +0.274] |            +1.000 |
-| Foresight trained with 1/LOC^0.5 weights, per line | Baseline: function fix history   | 5%           |        -0.008 | [-0.048, +0.030] |            +0.312 |
-| Foresight trained with 1/LOC^0.5 weights, per line | Baseline: function fix history   | 20%          |        +0.055 | [-0.011, +0.125] |            +0.951 |
-| Foresight trained with 1/LOC^0.5 weights, per line | Fix history per line             | 5%           |        +0.014 | [-0.030, +0.058] |            +0.740 |
-| Foresight trained with 1/LOC^0.5 weights, per line | Fix history per line             | 20%          |        +0.073 | [-0.009, +0.157] |            +0.956 |
-| Foresight trained with 1/LOC^0.5 weights, per line | Baseline: fix history, then size | 5%           |        -0.003 | [-0.045, +0.036] |            +0.434 |
-| Foresight trained with 1/LOC^0.5 weights, per line | Baseline: fix history, then size | 20%          |        +0.080 | [+0.014, +0.155] |            +0.994 |
-| Foresight trained with 1/LOC^0.5 weights, per line | Baseline: function size (LOC)    | 5%           |        +0.079 | [+0.044, +0.117] |            +1.000 |
-| Foresight trained with 1/LOC^0.5 weights, per line | Baseline: function size (LOC)    | 20%          |        +0.181 | [+0.112, +0.256] |            +1.000 |
-| Foresight trained with 1/LOC^1 weights, per line   | Baseline: function fix history   | 5%           |        +0.007 | [-0.034, +0.045] |            +0.630 |
-| Foresight trained with 1/LOC^1 weights, per line   | Baseline: function fix history   | 20%          |        +0.064 | [+0.000, +0.132] |            +0.974 |
-| Foresight trained with 1/LOC^1 weights, per line   | Fix history per line             | 5%           |        +0.029 | [-0.016, +0.072] |            +0.904 |
-| Foresight trained with 1/LOC^1 weights, per line   | Fix history per line             | 20%          |        +0.081 | [+0.005, +0.162] |            +0.984 |
-| Foresight trained with 1/LOC^1 weights, per line   | Baseline: fix history, then size | 5%           |        +0.012 | [-0.031, +0.049] |            +0.717 |
-| Foresight trained with 1/LOC^1 weights, per line   | Baseline: fix history, then size | 20%          |        +0.088 | [+0.022, +0.159] |            +0.997 |
-| Foresight trained with 1/LOC^1 weights, per line   | Baseline: function size (LOC)    | 5%           |        +0.094 | [+0.056, +0.137] |            +1.000 |
-| Foresight trained with 1/LOC^1 weights, per line   | Baseline: function size (LOC)    | 20%          |        +0.189 | [+0.124, +0.262] |            +1.000 |
+| Harbinger function model                           | Baseline: function fix history   | 5%           |        -0.036 | [-0.071, -0.003] |            +0.017 |
+| Harbinger function model                           | Baseline: function fix history   | 20%          |        +0.004 | [-0.056, +0.068] |            +0.540 |
+| Harbinger function model                           | Fix history per line             | 5%           |        -0.014 | [-0.057, +0.032] |            +0.253 |
+| Harbinger function model                           | Fix history per line             | 20%          |        +0.022 | [-0.053, +0.097] |            +0.715 |
+| Harbinger function model                           | Baseline: fix history, then size | 5%           |        -0.030 | [-0.065, +0.003] |            +0.034 |
+| Harbinger function model                           | Baseline: fix history, then size | 20%          |        +0.029 | [-0.032, +0.093] |            +0.815 |
+| Harbinger function model                           | Baseline: function size (LOC)    | 5%           |        +0.051 | [+0.023, +0.086] |            +1.000 |
+| Harbinger function model                           | Baseline: function size (LOC)    | 20%          |        +0.130 | [+0.079, +0.191] |            +1.000 |
+| Harbinger per line                                 | Baseline: function fix history   | 5%           |        +0.003 | [-0.039, +0.044] |            +0.539 |
+| Harbinger per line                                 | Baseline: function fix history   | 20%          |        +0.072 | [+0.007, +0.144] |            +0.984 |
+| Harbinger per line                                 | Fix history per line             | 5%           |        +0.025 | [-0.022, +0.075] |            +0.840 |
+| Harbinger per line                                 | Fix history per line             | 20%          |        +0.090 | [+0.011, +0.171] |            +0.987 |
+| Harbinger per line                                 | Baseline: fix history, then size | 5%           |        +0.008 | [-0.035, +0.051] |            +0.636 |
+| Harbinger per line                                 | Baseline: fix history, then size | 20%          |        +0.097 | [+0.027, +0.173] |            +0.997 |
+| Harbinger per line                                 | Baseline: function size (LOC)    | 5%           |        +0.090 | [+0.052, +0.135] |            +1.000 |
+| Harbinger per line                                 | Baseline: function size (LOC)    | 20%          |        +0.198 | [+0.124, +0.274] |            +1.000 |
+| Harbinger trained with 1/LOC^0.5 weights, per line | Baseline: function fix history   | 5%           |        -0.008 | [-0.048, +0.030] |            +0.312 |
+| Harbinger trained with 1/LOC^0.5 weights, per line | Baseline: function fix history   | 20%          |        +0.055 | [-0.011, +0.125] |            +0.951 |
+| Harbinger trained with 1/LOC^0.5 weights, per line | Fix history per line             | 5%           |        +0.014 | [-0.030, +0.058] |            +0.740 |
+| Harbinger trained with 1/LOC^0.5 weights, per line | Fix history per line             | 20%          |        +0.073 | [-0.009, +0.157] |            +0.956 |
+| Harbinger trained with 1/LOC^0.5 weights, per line | Baseline: fix history, then size | 5%           |        -0.003 | [-0.045, +0.036] |            +0.434 |
+| Harbinger trained with 1/LOC^0.5 weights, per line | Baseline: fix history, then size | 20%          |        +0.080 | [+0.014, +0.155] |            +0.994 |
+| Harbinger trained with 1/LOC^0.5 weights, per line | Baseline: function size (LOC)    | 5%           |        +0.079 | [+0.044, +0.117] |            +1.000 |
+| Harbinger trained with 1/LOC^0.5 weights, per line | Baseline: function size (LOC)    | 20%          |        +0.181 | [+0.112, +0.256] |            +1.000 |
+| Harbinger trained with 1/LOC^1 weights, per line   | Baseline: function fix history   | 5%           |        +0.007 | [-0.034, +0.045] |            +0.630 |
+| Harbinger trained with 1/LOC^1 weights, per line   | Baseline: function fix history   | 20%          |        +0.064 | [+0.000, +0.132] |            +0.974 |
+| Harbinger trained with 1/LOC^1 weights, per line   | Fix history per line             | 5%           |        +0.029 | [-0.016, +0.072] |            +0.904 |
+| Harbinger trained with 1/LOC^1 weights, per line   | Fix history per line             | 20%          |        +0.081 | [+0.005, +0.162] |            +0.984 |
+| Harbinger trained with 1/LOC^1 weights, per line   | Baseline: fix history, then size | 5%           |        +0.012 | [-0.031, +0.049] |            +0.717 |
+| Harbinger trained with 1/LOC^1 weights, per line   | Baseline: fix history, then size | 20%          |        +0.088 | [+0.022, +0.159] |            +0.997 |
+| Harbinger trained with 1/LOC^1 weights, per line   | Baseline: function size (LOC)    | 5%           |        +0.094 | [+0.056, +0.137] |            +1.000 |
+| Harbinger trained with 1/LOC^1 weights, per line   | Baseline: function size (LOC)    | 20%          |        +0.189 | [+0.124, +0.262] |            +1.000 |
 
 ## Most important features (share of gain)
 

@@ -15,8 +15,8 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.netsim.defender import STRATEGIES, evaluate  # noqa: E402
-from foresight.netsim.generator import generate  # noqa: E402
+from harbinger.netsim.defender import STRATEGIES, evaluate  # noqa: E402
+from harbinger.netsim.generator import generate  # noqa: E402
 
 
 def main():

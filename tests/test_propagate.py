@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from foresight.code.propagate import PROPAGATE, PROPAGATED_COLUMNS, propagated_features
+from harbinger.code.propagate import PROPAGATE, PROPAGATED_COLUMNS, propagated_features
 
 
 def test_propagation_directions():

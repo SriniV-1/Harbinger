@@ -23,11 +23,11 @@ import torch
 from lightgbm import LGBMClassifier
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker  # noqa: E402
-from foresight.netsim.forecaster import FEATURES, record  # noqa: E402
-from foresight.netsim.generator import generate  # noqa: E402
-from foresight.netsim.learned import LearnedAttacker, PolicyNet, episode_reward, ppo_update  # noqa: E402
-from foresight.netsim.live_defense import model_scorer, run_live  # noqa: E402
+from harbinger.netsim.attackers import GreedyAttacker, PlannerAttacker  # noqa: E402
+from harbinger.netsim.forecaster import FEATURES, record  # noqa: E402
+from harbinger.netsim.generator import generate  # noqa: E402
+from harbinger.netsim.learned import LearnedAttacker, PolicyNet, episode_reward, ppo_update  # noqa: E402
+from harbinger.netsim.live_defense import model_scorer, run_live  # noqa: E402
 
 
 def fit(df: pd.DataFrame, seed: int = 0):

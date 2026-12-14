@@ -2,7 +2,7 @@ import subprocess
 
 import pandas as pd
 
-from foresight.code.inventory import BlobCache, commit_before, function_inventory
+from harbinger.code.inventory import BlobCache, commit_before, function_inventory
 
 
 def _git(d, *a, env=None):

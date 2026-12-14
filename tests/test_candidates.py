@@ -1,6 +1,6 @@
 import pandas as pd
 
-from foresight.forecast.candidates import C_FAMILY, allowed_extensions, filter_candidates
+from harbinger.forecast.candidates import C_FAMILY, allowed_extensions, filter_candidates
 
 T = pd.Timestamp("2025-01-01", tz="UTC")
 

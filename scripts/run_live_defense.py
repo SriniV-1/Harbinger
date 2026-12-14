@@ -13,11 +13,11 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker, RandomAttacker  # noqa: E402
-from foresight.netsim.defender import evaluate, place_stackelberg  # noqa: E402
-from foresight.netsim.forecaster import train_forecaster  # noqa: E402
-from foresight.netsim.generator import generate  # noqa: E402
-from foresight.netsim.live_defense import last_host_scorer, model_scorer, random_scorer, run_live  # noqa: E402
+from harbinger.netsim.attackers import GreedyAttacker, PlannerAttacker, RandomAttacker  # noqa: E402
+from harbinger.netsim.defender import evaluate, place_stackelberg  # noqa: E402
+from harbinger.netsim.forecaster import train_forecaster  # noqa: E402
+from harbinger.netsim.generator import generate  # noqa: E402
+from harbinger.netsim.live_defense import last_host_scorer, model_scorer, random_scorer, run_live  # noqa: E402
 from scripts.run_next_move import ppo_factory  # noqa: E402
 
 
@@ -43,7 +43,7 @@ def main():
     nets = [generate(seed=1000 + i) for i in range(args.nets)]
     attackers = {"planner (seen type)": PlannerAttacker, "PPO-trained (unseen)": ppo_factory(Path(args.ppo)),
                  "random (unseen)": RandomAttacker}
-    scorers = {"Live: Foresight forecaster": model_scorer(clf), "Live: stay near last host": last_host_scorer,
+    scorers = {"Live: Harbinger forecaster": model_scorer(clf), "Live: stay near last host": last_host_scorer,
                "Live: random hosts": random_scorer}
     rows = []
     for k in args.budgets:

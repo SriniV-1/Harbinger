@@ -20,11 +20,11 @@ import pandas as pd
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker  # noqa: E402
-from foresight.netsim.forecaster import train_forecaster  # noqa: E402
-from foresight.netsim.generator import generate  # noqa: E402
-from foresight.netsim.learned import LearnedAttacker, PolicyNet, episode_reward, ppo_update  # noqa: E402
-from foresight.netsim.live_defense import last_host_scorer, model_scorer, run_live  # noqa: E402
+from harbinger.netsim.attackers import GreedyAttacker, PlannerAttacker  # noqa: E402
+from harbinger.netsim.forecaster import train_forecaster  # noqa: E402
+from harbinger.netsim.generator import generate  # noqa: E402
+from harbinger.netsim.learned import LearnedAttacker, PolicyNet, episode_reward, ppo_update  # noqa: E402
+from harbinger.netsim.live_defense import last_host_scorer, model_scorer, run_live  # noqa: E402
 from scripts.run_halflife import CHECKPOINTS, half_life  # noqa: E402
 
 

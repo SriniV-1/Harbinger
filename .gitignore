@@ -7,4 +7,4 @@ results/dataset.csv.gz
 results/predictions.csv.gz
 *.egg-info/
 engine/build/
-foresight/code/_engine*.so
+harbinger/code/_engine*.so

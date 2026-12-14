@@ -1,6 +1,6 @@
 import pandas as pd
 
-from foresight.code.graph import build_edges, graph_features
+from harbinger.code.graph import build_edges, graph_features
 
 
 def inv(rows):

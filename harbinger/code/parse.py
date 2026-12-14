@@ -213,7 +213,7 @@ try:  # optional C++ engine (engine/build.sh); same output, ~10x faster
 except ImportError:  # pragma: no cover - depends on local build
     _engine = None
 
-USE_ENGINE = {"on": os.environ.get("FORESIGHT_ENGINE", "1") != "0"}
+USE_ENGINE = {"on": os.environ.get("HARBINGER_ENGINE", "1") != "0"}
 
 
 def parse_functions(source: bytes, path: str) -> list[Function]:

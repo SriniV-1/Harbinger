@@ -23,8 +23,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .cache
-          key: foresight-cache-${{ github.run_id }}
-          restore-keys: foresight-cache-
+          key: harbinger-cache-${{ github.run_id }}
+          restore-keys: harbinger-cache-
       - name: Make and seal forecast
         run: python scripts/make_forecast.py
       - name: Upgrade earlier timestamp proofs
@@ -34,8 +34,8 @@ jobs:
         run: python scripts/score_forecasts.py
       - name: Commit
         run: |
-          git config user.name "foresight-bot"
-          git config user.email "foresight-bot@users.noreply.github.com"
+          git config user.name "harbinger-bot"
+          git config user.email "harbinger-bot@users.noreply.github.com"
           git add forecasts
           git commit -m "Sealed forecast $(date -u +%F)" || echo "nothing to commit"
           git push

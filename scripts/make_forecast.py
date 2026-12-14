@@ -20,11 +20,11 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from foresight.forecast.backtest import fit_predict  # noqa: E402
-from foresight.pipeline import (  # noqa: E402
+from harbinger.forecast.backtest import fit_predict  # noqa: E402
+from harbinger.pipeline import (  # noqa: E402
     features_for, load_config, load_fix_table, load_projects, quarterly_cutoffs, sha256_file,
 )
-from foresight.seal import timestamp, write_manifest  # noqa: E402
+from harbinger.seal import timestamp, write_manifest  # noqa: E402
 
 
 def code_commit() -> str:

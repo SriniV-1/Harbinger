@@ -1,8 +1,8 @@
 import os
 import subprocess
 
-from foresight.code.fix_map import map_fixes
-from foresight.code.inventory import BlobCache
+from harbinger.code.fix_map import map_fixes
+from harbinger.code.inventory import BlobCache
 
 ENV = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}

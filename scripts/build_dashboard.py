@@ -111,19 +111,19 @@ def main():
     fn = fn[fn[""].str.len() > 0]
     gnn = md_table(res / "functions" / "gnn_summary_s0.md", "")
     gnn_row = gnn[gnn[""] == "Call-graph GNN"]
-    rename = {"Foresight function model": "Foresight (LightGBM + call graph)",
+    rename = {"Harbinger function model": "Harbinger (LightGBM + call graph)",
               "Baseline: fix history, then size": "Past fixes, then biggest",
               "Baseline: function size (LOC)": "Biggest functions",
               "Baseline: function fix history": "Past fixes only",
               "Baseline: file fix history": "File's past fixes",
               "Baseline: file churn": "File churn"}
-    fn_rows = [(rename[n], float(fn.set_index("").loc[n, "recall_top5pct"]), n == "Foresight function model")
+    fn_rows = [(rename[n], float(fn.set_index("").loc[n, "recall_top5pct"]), n == "Harbinger function model")
                for n in rename]
     fn_rows.append(("Call-graph GNN (v1)", float(gnn_row["recall_top5pct"].iloc[0]), False))
     fn_rows.sort(key=lambda r: -r[1])
-    fl_names = {"Foresight model": "Foresight", "Experimental: LambdaRank + isotonic": "Foresight ranker (experimental)",
+    fl_names = {"Harbinger model": "Harbinger", "Experimental: LambdaRank + isotonic": "Harbinger ranker (experimental)",
                 "Baseline: past fix count": "Past fix count", "Baseline: recent churn": "Recent churn"}
-    fl_rows = [(fl_names.get(n, n), float(v), n == "Foresight model")
+    fl_rows = [(fl_names.get(n, n), float(v), n == "Harbinger model")
                for n, v in zip(fl[""], fl["recall_top5pct"])]
     fl_rows.sort(key=lambda r: -r[1])
     # network horizon
@@ -168,11 +168,11 @@ details{margin-top:8px;font-size:13px}table{border-collapse:collapse;margin-top:
     h_tbl = hm.assign(strategy=hm["strategy"].map(names), caught=(hm["caught"] * 100).round(1).astype(str) + "%")
     body = f"""
 <main>
-<h1>Foresight</h1>
+<h1>Harbinger</h1>
 <p class="sub">Forecasts where the next security bug will land and where an attacker will move next, then tests decoys against attackers that learn. Every number below comes from walk-forward backtests (trained only on the past) or held-out simulated networks.</p>
 <div class="tiles">
 <div class="tile"><b>2.84M</b><span>function-level forecasts scored across 24 C/C++ projects and 19 quarters</span></div>
-<div class="tile"><b>{fn_rows[0][1] * 100:.1f}%</b><span>of next-quarter security-fixed functions found in each project's top 5% (Foresight)</span></div>
+<div class="tile"><b>{fn_rows[0][1] * 100:.1f}%</b><span>of next-quarter security-fixed functions found in each project's top 5% (Harbinger)</span></div>
 <div class="tile"><b>{budget5['stackelberg'] * 100:.0f}%</b><span>of simulated intrusions caught by 5 game-theory decoys (random: {budget5['random'] * 100:.0f}%)</span></div>
 <div class="tile"><b>~400-800</b><span>practice attacks before a learning attacker halves the decoys' catch rate</span></div>
 </div>
@@ -183,7 +183,7 @@ details{margin-top:8px;font-size:13px}table{border-collapse:collapse;margin-top:
 <p>724 fixed functions, 2.84M forecasts. Ties broken at random.</p>
 {hbar_chart(fn_rows, "Function-level recall at top 5%")}
 {table(fn_tbl)}
-<div class="note">Foresight beats "past fixes only" by 13 points (95% CI +7.5 to +18.6) and is statistically tied with "past fixes, then biggest". The GNN lost to gradient-boosted trees.</div></div>
+<div class="note">Harbinger beats "past fixes only" by 13 points (95% CI +7.5 to +18.6) and is statistically tied with "past fixes, then biggest". The GNN lost to gradient-boosted trees.</div></div>
 <div class="card"><h3>Share of next-quarter fixed files in each project's top 5%</h3>
 <p>464 fixed files, 249k forecasts.</p>
 {hbar_chart(fl_rows, "File-level recall at top 5%")}
@@ -207,7 +207,7 @@ details{margin-top:8px;font-size:13px}table{border-collapse:collapse;margin-top:
 <div class="card"><p>Each Monday a forecast is hashed and timestamped (OpenTimestamps) before the bugs it predicts are fixed, then scored when its 90-day window closes. First sealed forecast: December 21, 2026; first scores: March 2027.</p></div>
 </main>"""
     page = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Foresight results</title><style>{css}</style></head><body>{body}</body></html>"""
+<title>Harbinger results</title><style>{css}</style></head><body>{body}</body></html>"""
     out = ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(page)

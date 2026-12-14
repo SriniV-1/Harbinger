@@ -1,8 +1,8 @@
 import pandas as pd
 
-from foresight.code.graph import graph_features
-from foresight.forecast.features import FEATURE_COLUMNS
-from foresight.forecast.function_features import FUNCTION_FEATURES, build_function_features
+from harbinger.code.graph import graph_features
+from harbinger.forecast.features import FEATURE_COLUMNS
+from harbinger.forecast.function_features import FUNCTION_FEATURES, build_function_features
 
 T = pd.Timestamp("2025-01-01", tz="UTC")
 D = pd.Timedelta(days=1)

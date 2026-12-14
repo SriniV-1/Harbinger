@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the C++ engine into foresight/code/_engine*.so.
+# Build the C++ engine into harbinger/code/_engine*.so.
 # Downloads the tree-sitter runtime and grammar sources (sdists, MIT licensed)
 # matching the installed Python packages, so nothing large is vendored in git.
 set -euo pipefail
@@ -35,5 +35,5 @@ gcc $CFLAGS -I"$CPP" -c "$CPP/scanner.c" -o "$work/cpp_scanner.o"
 EXT=$($PY -c "import sysconfig; print(sysconfig.get_config_var('EXT_SUFFIX'))")
 g++ -O2 -fPIC -std=c++17 -shared $($PY -m pybind11 --includes) -I"$TS/include" engine.cpp \
   "$work/lib.o" "$work/c_parser.o" "$work/cpp_parser.o" "$work/cpp_scanner.o" \
-  -o "../foresight/code/_engine$EXT"
-echo "built foresight/code/_engine$EXT"
+  -o "../harbinger/code/_engine$EXT"
+echo "built harbinger/code/_engine$EXT"

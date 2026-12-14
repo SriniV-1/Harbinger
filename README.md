@@ -1,6 +1,6 @@
-# Foresight
+# Harbinger
 
-Foresight forecasts where an attacker will strike next and acts before they arrive. It produces a calibrated probability for each crown-jewel asset (the chance an attacker reaches it, by which route, and how soon), updated at three horizons:
+Harbinger forecasts where an attacker will strike next and acts before they arrive. It produces a calibrated probability for each crown-jewel asset (the chance an attacker reaches it, by which route, and how soon), updated at three horizons:
 
 | Horizon | Question | Status |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ A walk-forward backtest on 24 open-source C/C++ projects (OSS-Fuzz security bugs
 
 | Model | Average precision | Recall in top 1% of files | Recall in top 5% |
 | --- | --- | --- | --- |
-| Foresight model | **0.058** | 15.5% | 39.4% |
+| Harbinger model | **0.058** | 15.5% | 39.4% |
 | Experimental: LambdaRank + isotonic | 0.029 | **16.2%** | **40.1%** |
 | Baseline: past fix count | 0.036 | 16.0% | 33.2% |
 | Baseline: recent churn | 0.023 | 16.0% | 38.6% |
@@ -27,7 +27,7 @@ The same question asked per function (24 projects, 19 quarters, 2.84M function-f
 
 | Model | Recall in top 1% of functions | Recall in top 5% |
 | --- | --- | --- |
-| Foresight function model (LightGBM + call-graph neighbor features) | 10.4% | **29.8%** |
+| Harbinger function model (LightGBM + call-graph neighbor features) | 10.4% | **29.8%** |
 | Baseline: fix history, then function size | **12.7%** | 29.4% |
 | Baseline: function size (LOC) | 9.7% | 28.5% |
 | Baseline: function fix history alone | 10.1% | 18.1% |
@@ -36,7 +36,7 @@ The same question asked per function (24 projects, 19 quarters, 2.84M function-f
 
 95% intervals from a cluster bootstrap over project-quarters are in [results/functions/summary_propagated.md](results/functions/summary_propagated.md). The model clearly beats history-only and file-level rankings; it is statistically tied with the strong "previously fixed, then biggest" heuristic. The GNN did not beat gradient-boosted trees, and an ablation shows the call-graph and fuzz-reachability features add nothing measurable yet (removing them moves recall by under 1 point, [ablation.md](results/functions/ablation.md)).
 
-Top-k recall lets a ranker take big functions for free, so we also charge for every line read. Ranked by forecast per line, Foresight finds 34.3% of fixed functions after reading 20% of each project's code. The hybrid (previously fixed functions first, then the model per line) finds **35.9%**, vs 24.6% for "fix history, then size" (+11.3 pts, 95% CI +5.3 to +18.0); at 5% of lines the two tie.
+Top-k recall lets a ranker take big functions for free, so we also charge for every line read. Ranked by forecast per line, Harbinger finds 34.3% of fixed functions after reading 20% of each project's code. The hybrid (previously fixed functions first, then the model per line) finds **35.9%**, vs 24.6% for "fix history, then size" (+11.3 pts, 95% CI +5.3 to +18.0); at 5% of lines the two tie.
 
 ### Network level: attacker vs defender self-play
 
@@ -78,10 +78,10 @@ python scripts/score_forecasts.py
 ## Layout
 
 ```
-foresight/data/osv.py           OSV bulk export -> security fix commits
-foresight/data/git_history.py   blobless clones -> which files each commit touched
-foresight/forecast/features.py  file-level features at a cutoff (no future data)
-foresight/forecast/backtest.py  walk-forward training and baselines
-foresight/forecast/metrics.py   Brier score, average precision, top-k recall, calibration
+harbinger/data/osv.py           OSV bulk export -> security fix commits
+harbinger/data/git_history.py   blobless clones -> which files each commit touched
+harbinger/forecast/features.py  file-level features at a cutoff (no future data)
+harbinger/forecast/backtest.py  walk-forward training and baselines
+harbinger/forecast/metrics.py   Brier score, average precision, top-k recall, calibration
 configs/projects.yaml           projects, cutoffs, horizon
 ```

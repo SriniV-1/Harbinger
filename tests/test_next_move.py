@@ -1,8 +1,8 @@
 import pandas as pd
 
-from foresight.netsim.attackers import GreedyAttacker, PlannerAttacker
-from foresight.netsim.forecaster import FEATURES, record, topk_accuracy
-from foresight.netsim.generator import generate
+from harbinger.netsim.attackers import GreedyAttacker, PlannerAttacker
+from harbinger.netsim.forecaster import FEATURES, record, topk_accuracy
+from harbinger.netsim.generator import generate
 
 
 def test_topk_accuracy_action_and_host():
@@ -25,7 +25,7 @@ def test_record_one_label_per_decision_and_no_future_info():
 
 
 def test_partial_telemetry_misses_and_full_view_matches():
-    from foresight.netsim.forecaster import bootstrap_topk
+    from harbinger.netsim.forecaster import bootstrap_topk
     nets = [generate(seed=11)]
     full = record(nets, [PlannerAttacker], episodes=3, seed=5, observe=1.0)
     assert full["hit"].all()

@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from foresight.models.gnn import Scaler, predict, to_graph, train
+from harbinger.models.gnn import Scaler, predict, to_graph, train
 
 
 def test_gnn_learns_signal_carried_by_a_neighbor():
