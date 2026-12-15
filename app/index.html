@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harbinger · Time Machine</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark">◆</span> HARBINGER</div>
+  <nav>
+    <a href="#time-machine" class="on">Time Machine</a>
+    <a href="#lab" class="soon" title="Coming next">Experiment Lab</a>
+    <a href="#wrong-answer" class="soon" title="Coming next">The Wrong Answer</a>
+    <a href="#ledger" class="soon" title="Coming next">Ledger</a>
+  </nav>
+</header>
+
+<main id="time-machine">
+  <section class="intro">
+    <p class="eyebrow">Time Machine</p>
+    <h1>It's <span id="date-big">—</span>. Harbinger can only see the past.</h1>
+    <p class="lede">Every function in <span id="n-projects">24</span> open-source C/C++ projects was ranked by how likely it is to
+      crash under fuzzing or need a security fix in the next 90 days. The model was trained only on data from before this date.
+      Press <b>Reveal the future</b> to see what actually broke.</p>
+    <p class="headline" id="headline"></p>
+  </section>
+
+  <section class="controls" aria-label="Controls">
+    <label class="date-ctl">Forecast date
+      <input id="date" type="range" min="0" max="0" step="1" value="0">
+      <output id="date-out">—</output>
+    </label>
+    <div class="seg" role="radiogroup" aria-label="Ranking">
+      <button data-r="harbinger" class="on" role="radio" aria-checked="true">Harbinger</button>
+      <button data-r="history_size" role="radio" aria-checked="false">Past fixes, then size</button>
+      <button data-r="size" role="radio" aria-checked="false">Biggest functions</button>
+      <button data-r="random" role="radio" aria-checked="false">Random</button>
+    </div>
+    <button id="reveal" class="primary">Reveal the future</button>
+  </section>
+
+  <section class="tiles" aria-live="polite">
+    <div class="tile"><div class="v" id="t-fail">—</div><div class="k">functions broke in the next 90 days</div></div>
+    <div class="tile"><div class="v" id="t-top1">—</div><div class="k">of them were in the ranking's top 1%</div></div>
+    <div class="tile"><div class="v" id="t-top5">—</div><div class="k">in the top 5%</div></div>
+    <div class="tile"><div class="v" id="t-scored">—</div><div class="k">functions scored on this date</div></div>
+  </section>
+
+  <p class="versus" id="versus"></p>
+
+  <section class="plot-wrap">
+    <div class="plot-head">
+      <h2>Where each failure sat in the ranking made beforehand</h2>
+      <div class="legend">
+        <span><i class="dot crash"></i>Crash site (fuzzer stack)</span>
+        <span><i class="dot patch"></i>Patch site (security fix)</span>
+        <span><i class="dot both"></i>Both</span>
+      </div>
+    </div>
+    <p class="hint">Each row is a project; left is riskiest. A perfect forecast puts every dot against the left edge.</p>
+    <div id="plot" role="img" aria-label="Rank of each failing function per project"></div>
+    <div id="tip" class="tip" hidden></div>
+  </section>
+
+  <section class="table-view">
+    <details>
+      <summary>Table view</summary>
+      <div id="table"></div>
+    </details>
+  </section>
+
+  <footer class="foot">Walk-forward backtest: for each date the model is retrained on earlier quarters only and scored on what happened
+    in the next 90 days. Ties are broken at random. Labels: OSS-Fuzz crash frames (top 3) and OSV fix-commit functions.</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

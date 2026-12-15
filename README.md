@@ -53,6 +53,13 @@ A seeded enterprise-network simulator (DMZ, workstations, servers, domain contro
 
 These numbers are an honest first pass, not a victory lap: the model's lead over the churn baseline is small at the top of the ranking, and the feature set was chosen on these same cutoffs. The real test is the sealed weekly forecasts (starting December 21, 2026), published with timestamped hashes and scored as fixes land.
 
+## Try it: the Time Machine
+
+`python -m http.server 8000 -d app`, then open http://localhost:8000. Pick any of 19 quarterly dates from 2022 to 2026,
+press **Reveal the future**, and every function that crashed under a fuzzer or got a security fix in the next 90 days
+lands at the rank Harbinger gave it beforehand. Across all dates, Harbinger's top 1% held 19.3% of the 1,506
+functions that broke, vs 12.2% for the best simple baseline and 0.7% by chance.
+
 ## Sealed weekly forecasts
 
 Every Monday a GitHub Action ranks every file in every project, writes `forecasts/<date>/`, and seals it:
