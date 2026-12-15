@@ -22,9 +22,10 @@ import yaml
 
 from .triage import Crash, dedupe, parse_report
 
-# UBSan checks as OSS-Fuzz enables them (no pointer-overflow or unsigned overflow), so findings
+# UBSan checks as OSS-Fuzz enables them (no pointer-overflow, unsigned overflow or float division,
+# which is defined IEEE behaviour), so findings
 # are comparable to what the project's own fuzzing would flag.
-UBSAN_CHECKS = ("array-bounds,bool,builtin,enum,float-divide-by-zero,integer-divide-by-zero,null,object-size,"
+UBSAN_CHECKS = ("array-bounds,bool,builtin,enum,integer-divide-by-zero,null,object-size,"
                 "return,returns-nonnull-attribute,shift,signed-integer-overflow,unreachable,vla-bound")
 SAN_FLAGS = ["-O1", "-g", "-fno-omit-frame-pointer", f"-fsanitize=address,{UBSAN_CHECKS}",
              f"-fno-sanitize-recover={UBSAN_CHECKS}"]
@@ -119,9 +120,14 @@ def collect_seeds(r: Recipe, src: Path, dest: Path) -> Path:
 _TOUCH = re.compile(r"INFO: (\d+)/(\d+) inputs touch the focus function")
 
 
-def focus_probe(binary: Path, seeds: Path, focus: str, timeout: int = 120) -> int:
-    """How many seed inputs execute `focus` in this harness (-1 if the name did not resolve)."""
-    p = subprocess.run([str(binary), str(seeds), "-runs=0", f"-focus_function={focus}"],
+def focus_probe(binary: Path, seeds: Path, focus: str, timeout: int = 120, scratch: Path | None = None) -> int:
+    """How many seed inputs execute `focus` in this harness (-1 if the name did not resolve).
+    Runs in a scratch directory: harnesses write temp files to the cwd, and a seed that
+    crashes leaves its artifact there rather than in the repository."""
+    scratch = (scratch or Path(".cache/fuzzwork/probe")).resolve()
+    scratch.mkdir(parents=True, exist_ok=True)
+    p = subprocess.run([str(binary.resolve()), str(seeds.resolve()), "-runs=0", f"-focus_function={focus}",
+                        f"-artifact_prefix={scratch}/"], cwd=scratch,
                        capture_output=True, text=True, errors="replace", timeout=timeout, env=_env())
     log = p.stdout + p.stderr
     if not focus_was_set(log):
@@ -146,11 +152,12 @@ def run_one(binary: Path, focus: str | None, seconds: int, run_dir: Path, seeds:
         shutil.copytree(seeds, corpus)
     corpus.mkdir(parents=True, exist_ok=True)
     arts.mkdir(parents=True, exist_ok=True)
-    cmd = fuzz_command(binary, corpus, arts, seconds, focus, dictionary)
+    cmd = fuzz_command(binary.resolve(), corpus.resolve(), arts.resolve(), seconds, focus,
+                       dictionary.resolve() if dictionary else None)
     t0 = time.time()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=seconds + 300,
-                           env=_env())
+                           env=_env(), cwd=run_dir)
         log = p.stdout + p.stderr
     except subprocess.TimeoutExpired as e:
         log = (e.stdout or b"").decode(errors="replace") + (e.stderr or b"").decode(errors="replace")
