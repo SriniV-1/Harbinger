@@ -68,6 +68,8 @@ def main():
     ap.add_argument("--config", default="configs/projects.yaml")
     ap.add_argument("--cache", default=".cache")
     ap.add_argument("--out", default="results/functions")
+    ap.add_argument("--save-preds", default=None,
+                    help="pickle walk-forward scores (project, cutoff, path, name, p_crash_model, ...) here")
     args = ap.parse_args()
     cfg = load_config(args.config)
     cache = Path(args.cache)
@@ -97,6 +99,12 @@ def main():
     p["p_patch_model"] = patch["p_model"].to_numpy()
     p["p_line_crash"] = p["p_crash_model"] / np.maximum(p["loc"], 1)
     p["p_line_patch"] = p["p_patch_model"] / np.maximum(p["loc"], 1)
+    if args.save_preds:
+        keep = ["project", "cutoff", "path", "name", "loc", "label", "p_crash_model", "p_patch_model", "p_histsize",
+                "p_fnhist", "p_size"]
+        out = p[keep].copy()
+        out["patch_label"] = patch["label"].to_numpy()
+        out.to_pickle(args.save_preds)
     names = {"p_crash_model": "Model trained on crash sites", "p_patch_model": "Model trained on patch sites",
              "p_fnhist": "Baseline: function fix history", "p_size": "Baseline: function size (LOC)",
              "p_histsize": "Baseline: fix history, then size",
