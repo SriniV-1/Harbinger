@@ -22,10 +22,6 @@ jobs:
   fuzz:
     runs-on: ubuntu-latest
     timeout-minutes: 300
-    strategy:
-      fail-fast: false
-      matrix:
-        arm: [focused, unfocused]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -33,17 +29,16 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: |
-          sudo apt-get update && sudo apt-get install -y clang llvm
+          sudo apt-get update && sudo apt-get install -y clang llvm libclang-rt-18-dev
           pip install -e .
       - name: Campaign
         run: |
           python scripts/fuzz_campaign.py --recipe "${{ inputs.recipe }}" \
-            --seconds "${{ inputs.seconds }}" --top "${{ inputs.top }}" \
-            ${{ matrix.arm == 'unfocused' && '--unfocused' || '' }}
+            --seconds "${{ inputs.seconds }}" --top "${{ inputs.top }}"
       - name: Upload results (private to this repo)
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: fuzz-${{ matrix.arm }}-${{ github.run_id }}
+          name: fuzz-${{ github.run_id }}
           path: results/fuzz/campaigns
           retention-days: 30

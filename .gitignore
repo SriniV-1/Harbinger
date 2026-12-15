@@ -8,3 +8,4 @@ results/predictions.csv.gz
 *.egg-info/
 engine/build/
 harbinger/code/_engine*.so
+results/fuzz/campaigns/*/*/runs/

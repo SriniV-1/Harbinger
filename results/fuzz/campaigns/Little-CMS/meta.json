@@ -1,0 +1,69 @@
+{
+  "project": "mm2/Little-CMS",
+  "src_sha": "5fc56f3e989041e2e6d31cc6110839aa888ada5b",
+  "oss_fuzz_sha": "df9c4a735d67ef3457cebff0a61c54a537658768",
+  "date": "2026-12-15",
+  "seconds_per_run": 300,
+  "targets": [
+    "cmsCloseProfile",
+    "WriteHeader",
+    "cmsReadTag",
+    "ParseIT8",
+    "InSymbol"
+  ],
+  "pairs": [
+    {
+      "harness": "cms_postscript_fuzzer",
+      "target": "cmsCloseProfile",
+      "seeds_touching": 10
+    },
+    {
+      "harness": "cms_transform_fuzzer",
+      "target": "cmsCloseProfile",
+      "seeds_touching": 10
+    },
+    {
+      "harness": "cmsIT8_load_fuzzer",
+      "target": "WriteHeader",
+      "seeds_touching": 2
+    },
+    {
+      "harness": "cms_profile_fuzzer",
+      "target": "cmsReadTag",
+      "seeds_touching": 9
+    },
+    {
+      "harness": "cms_postscript_fuzzer",
+      "target": "cmsReadTag",
+      "seeds_touching": 8
+    },
+    {
+      "harness": "cmsIT8_load_fuzzer",
+      "target": "ParseIT8",
+      "seeds_touching": 2
+    },
+    {
+      "harness": "cmsIT8_load_fuzzer",
+      "target": "InSymbol",
+      "seeds_touching": 2
+    }
+  ],
+  "unpaired_targets": [],
+  "harnesses_built": [
+    "cmsIT8_load_fuzzer",
+    "cms_cgats_fuzzer",
+    "cms_cie_cam02_fuzzer",
+    "cms_devicelink_fuzzer",
+    "cms_dict_fuzzer",
+    "cms_gdb_fuzzer",
+    "cms_md5_fuzzer",
+    "cms_overwrite_transform_fuzzer",
+    "cms_postscript_fuzzer",
+    "cms_profile_fuzzer",
+    "cms_transform_all_fuzzer",
+    "cms_transform_extended_fuzzer",
+    "cms_transform_fuzzer",
+    "cms_universal_transform_fuzzer",
+    "cms_virtual_profile_fuzzer"
+  ]
+}

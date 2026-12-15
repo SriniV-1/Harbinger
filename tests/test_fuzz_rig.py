@@ -34,3 +34,24 @@ def test_focus_was_set():
     from harbinger.fuzz.rig import focus_was_set
     assert focus_was_set("INFO: Focus function is set to 'cmsReadTag'\n")
     assert not focus_was_set("ERROR: Failed to set focus function. Make sure the function name is valid (x)")
+
+
+def test_final_stat_and_seeds(tmp_path):
+    from harbinger.fuzz.rig import collect_seeds, final_stat
+    log = "#2 INITED cov: 179 ft: 180\n#99 DONE cov: 181 ft: 182\nstat::number_of_executed_units: 24017\n"
+    assert final_stat(log, "cov") == 181
+    assert final_stat(log, "stat::number_of_executed_units") == 24017
+    assert final_stat("nothing", "cov") is None
+    src = tmp_path / "src"
+    (src / "testbed").mkdir(parents=True)
+    (src / "testbed" / "a.icc").write_bytes(b"x")
+    (src / "testbed" / "b.txt").write_bytes(b"y")
+    r = Recipe(project="p", repo="r", oss_fuzz_project="p", library_sources=[], include_dirs=[], harnesses=[],
+               seeds=["testbed/*.icc"])
+    d = collect_seeds(r, src, tmp_path / "seeds")
+    assert [p.name for p in d.iterdir()] == ["a.icc"]
+
+
+def test_lcms_recipe_has_seeds():
+    r = Recipe.load(Path("configs/fuzz/lcms.yaml"))
+    assert r.seeds and len(r.harnesses) == 15

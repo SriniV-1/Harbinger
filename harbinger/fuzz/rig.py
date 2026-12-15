@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import glob
 import os
+import re
 import shlex
+import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -19,8 +22,14 @@ import yaml
 
 from .triage import Crash, dedupe, parse_report
 
-SAN_FLAGS = ["-O1", "-g", "-fno-omit-frame-pointer", "-fsanitize=address,undefined",
-             "-fno-sanitize-recover=undefined"]
+# UBSan checks as OSS-Fuzz enables them (no pointer-overflow or unsigned overflow), so findings
+# are comparable to what the project's own fuzzing would flag.
+UBSAN_CHECKS = ("array-bounds,bool,builtin,enum,float-divide-by-zero,integer-divide-by-zero,null,object-size,"
+                "return,returns-nonnull-attribute,shift,signed-integer-overflow,unreachable,vla-bound")
+SAN_FLAGS = ["-O1", "-g", "-fno-omit-frame-pointer", f"-fsanitize=address,{UBSAN_CHECKS}",
+             f"-fno-sanitize-recover={UBSAN_CHECKS}"]
+RUN_ENV = {"UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1:silence_unsigned_overflow=1",
+           "ASAN_OPTIONS": "detect_leaks=1:allocator_may_return_null=1"}
 
 
 @dataclass
@@ -34,6 +43,8 @@ class Recipe:
     defines: list[str] = field(default_factory=list)
     dictionary: str | None = None
     link_flags: list[str] = field(default_factory=list)
+    seeds: list[str] = field(default_factory=list)  # globs under the source tree
+    local_seeds: list[str] = field(default_factory=list)  # globs relative to this repo (hand-written seeds)
 
     @classmethod
     def load(cls, path: Path) -> "Recipe":
@@ -92,26 +103,82 @@ def focus_was_set(log: str) -> bool:
     return "Focus function is set to" in log
 
 
-def run_campaign(binaries: list[Path], targets: list[str], seconds: int, out: Path,
-                 dictionary: Path | None = None) -> list[dict]:
-    """Every harness x target for `seconds`; returns one record per run."""
-    records = []
-    for b in binaries:
-        for t in targets:
-            run_dir = out / "runs" / f"{b.name}__{t.replace(':', '_')}"
-            corpus, arts = run_dir / "corpus", run_dir / "crashes"
-            corpus.mkdir(parents=True, exist_ok=True)
-            arts.mkdir(parents=True, exist_ok=True)
-            cmd = fuzz_command(b, corpus, arts, seconds, t, dictionary)
-            t0 = time.time()
-            p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=seconds + 120)
-            log = p.stdout + p.stderr
-            (run_dir / "log.txt").write_text(log)
-            crash = parse_report(log)
-            records.append({"harness": b.name, "target": t, "seconds": round(time.time() - t0, 1),
-                            "focus_found": focus_was_set(log),
-                            "crash": crash, "cmd": shlex.join(cmd), "artifacts": sorted(x.name for x in arts.iterdir())})
-    return records
+def _env() -> dict[str, str]:
+    return {**os.environ, **RUN_ENV}
+
+
+def collect_seeds(r: Recipe, src: Path, dest: Path) -> Path:
+    dest.mkdir(parents=True, exist_ok=True)
+    patterns = [str(src / p) for p in r.seeds] + list(r.local_seeds)
+    for pattern in patterns:
+        for f in sorted(glob.glob(pattern)):
+            shutil.copy(f, dest / Path(f).name)
+    return dest
+
+
+_TOUCH = re.compile(r"INFO: (\d+)/(\d+) inputs touch the focus function")
+
+
+def focus_probe(binary: Path, seeds: Path, focus: str, timeout: int = 120) -> int:
+    """How many seed inputs execute `focus` in this harness (-1 if the name did not resolve)."""
+    p = subprocess.run([str(binary), str(seeds), "-runs=0", f"-focus_function={focus}"],
+                       capture_output=True, text=True, errors="replace", timeout=timeout, env=_env())
+    log = p.stdout + p.stderr
+    if not focus_was_set(log):
+        return -1
+    m = _TOUCH.search(log)
+    return int(m.group(1)) if m else 0
+
+
+def pair_targets(binaries: list[Path], seeds: Path, targets: list[str], per_target: int = 2) -> list[tuple[Path, str, int]]:
+    """For each target, the harnesses whose seeds reach it most (ties broken by name)."""
+    pairs = []
+    for t in targets:
+        hits = sorted(((focus_probe(b, seeds, t), b) for b in binaries), key=lambda x: (-x[0], x[1].name))
+        pairs += [(b, t, n) for n, b in hits[:per_target] if n > 0]
+    return pairs
+
+
+def run_one(binary: Path, focus: str | None, seconds: int, run_dir: Path, seeds: Path | None,
+            dictionary: Path | None) -> dict:
+    corpus, arts = run_dir / "corpus", run_dir / "crashes"
+    if seeds and seeds.exists() and not corpus.exists():
+        shutil.copytree(seeds, corpus)
+    corpus.mkdir(parents=True, exist_ok=True)
+    arts.mkdir(parents=True, exist_ok=True)
+    cmd = fuzz_command(binary, corpus, arts, seconds, focus, dictionary)
+    t0 = time.time()
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=seconds + 300,
+                           env=_env())
+        log = p.stdout + p.stderr
+    except subprocess.TimeoutExpired as e:
+        log = (e.stdout or b"").decode(errors="replace") + (e.stderr or b"").decode(errors="replace")
+    (run_dir / "log.txt").write_text(log)
+    return {"harness": binary.name, "target": focus or "", "seconds": round(time.time() - t0, 1),
+            "focus_found": focus_was_set(log) if focus else None, "crash": parse_report(log),
+            "cov": final_stat(log, "cov"), "execs": final_stat(log, "stat::number_of_executed_units"),
+            "cmd": shlex.join(cmd), "artifacts": sorted(x.name for x in arts.iterdir())}
+
+
+def final_stat(log: str, key: str) -> int | None:
+    """Last 'cov: N' from status lines, or a -print_final_stats value."""
+    if key.startswith("stat::"):
+        m = re.findall(rf"^{re.escape(key)}:\s*(\d+)", log, re.M)
+    else:
+        m = re.findall(rf"\b{key}: (\d+)", log)
+    return int(m[-1]) if m else None
+
+
+def run_pairs(pairs: list[tuple[Path, str | None]], seconds: int, out: Path, seeds: Path | None = None,
+              dictionary: Path | None = None, jobs: int = 4) -> list[dict]:
+    """Run each (harness, focus) pair for `seconds`, `jobs` at a time."""
+    def go(i_pair):
+        i, (b, t) = i_pair
+        run_dir = out / "runs" / f"{i:03d}_{b.name}__{(t or 'unfocused').replace(':', '_')}"
+        return run_one(b, t, seconds, run_dir, seeds, dictionary)
+    with ThreadPoolExecutor(jobs) as ex:
+        return list(ex.map(go, enumerate(pairs)))
 
 
 def summarize(records: list[dict]) -> dict[str, list[str]]:

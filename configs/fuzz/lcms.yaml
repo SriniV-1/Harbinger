@@ -15,5 +15,13 @@ harnesses:
   - cms_md5_fuzzer
   - cms_dict_fuzzer
   - cms_cgats_fuzzer
+  - cms_overwrite_transform_fuzzer
+  - cms_transform_extended_fuzzer
+  - cms_cie_cam02_fuzzer
+  - cms_gdb_fuzzer
+  - cms_virtual_profile_fuzzer
+  - cms_devicelink_fuzzer
 dictionary: icc.dict
 link_flags: ["-lm"]
+seeds: ["testbed/*.icc"]
+local_seeds: ["configs/fuzz/seeds/lcms/*"]
