@@ -69,8 +69,10 @@ def main() -> None:
                            "diff": r["diff"], "low": r["ci_low"], "high": r["ci_high"]})
     ci = pd.DataFrame(ci)
     ci["verdict"] = np.where(ci.low > 0, "first wins", np.where(ci.high < 0, "second wins", "tie"))
+    ci.to_csv(a.out / "label_study_ci.csv", index=False)
 
     overlap = {k: int(v.sum()) for k, v in defs.items()}
+    pd.Series(overlap).to_csv(a.out / "label_study_overlap.csv", header=["positives"])
     lines = ["# The wrong-answer problem: label definitions change the leaderboard", "",
              f"Same {len(p):,} walk-forward function-forecasts (24 projects, quarterly 2022-2026), scored against four "
              "definitions of where the next security failure lands within 90 days. Positives: "

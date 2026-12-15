@@ -9,4 +9,8 @@ Views (the top 5 of the build plan):
   crashed under fuzzing or got a security fix in the next 90 days land at the rank Harbinger gave it beforehand.
   Switch to the baselines to compare. Data: `scripts/export_time_machine.py` from the walk-forward backtest
   (`scripts/run_crash_backtest.py --save-preds`); its top-1% counts match the published recall exactly.
-- Experiment Lab, The Wrong Answer, Ledger: next.
+- **The Wrong Answer** (live): the same 2.84M forecasts scored on fix sites, crash sites, either, or both.
+  Only 9% of failing functions are both, and the leaderboard flips: on fix sites no model beats "past fixes,
+  then size"; on crash sites the crash-trained model wins by 14.6 points at top 1%. Data:
+  `scripts/export_wrong_answer.py` from `scripts/label_study.py` outputs (paired bootstrap CIs).
+- Experiment Lab, Ledger: next.

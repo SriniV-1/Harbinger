@@ -67,3 +67,24 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .headline b { color: var(--accent); font-size: 1.1em; }
 .versus { color: var(--ink-2); font-size: 13px; margin: -8px 0 16px; min-height: 18px; }
 .versus .cur { color: var(--ink); font-weight: 600; }
+
+.card { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 18px; margin-top: 18px; position: relative; }
+.overlap { margin-top: 14px; }
+.overlap .bar { display: flex; height: 34px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.overlap .seg-a { background: var(--patch); } .overlap .seg-b { background: var(--both); } .overlap .seg-c { background: var(--crash); }
+.overlap .labels { display: flex; gap: 2px; margin-top: 8px; font-size: 13px; }
+.overlap .labels div { color: var(--ink-2); } .overlap .labels b { color: var(--ink); font-size: 18px; display: block; }
+.seg.small button { padding: 5px 10px; font-size: 12px; }
+#wa-plot svg { display: block; width: 100%; height: auto; }
+#wa-plot text { fill: var(--ink-2); font-size: 12px; }
+#wa-plot .rowname { fill: var(--ink); font-size: 13px; }
+#wa-plot .grid { stroke: var(--grid); }
+#wa-plot .span { stroke: var(--axis); stroke-width: 2; }
+#wa-plot .m { stroke: var(--surface); stroke-width: 2; cursor: pointer; transition: cx 600ms cubic-bezier(.2,.8,.2,1); }
+#wa-plot .m:hover { stroke: var(--ink); }
+#wa-plot .val { fill: var(--ink); font-size: 11.5px; }
+.s1 { fill: var(--crash); background: var(--crash); } .s2 { fill: var(--patch); background: var(--patch); } .s3 { fill: #9c9c9c; background: #9c9c9c; }
+.verdicts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 6px; }
+.verdicts div { border-top: 1px solid var(--grid); padding-top: 8px; font-size: 12.5px; color: var(--ink-2); line-height: 1.45; }
+.verdicts b { color: var(--ink); display: block; font-size: 13px; margin-bottom: 2px; }
+.foot a { color: var(--accent); }

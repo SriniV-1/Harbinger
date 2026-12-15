@@ -1,0 +1,388 @@
+{
+ "overlap": {
+  "patch_only": 586,
+  "crash_only": 782,
+  "both": 138,
+  "either": 1506
+ },
+ "recall": [
+  {
+   "definition": "patch",
+   "model": "Trained on crash sites",
+   "positives": 724,
+   "top1": 0.09806629834254144,
+   "top5": 0.29972375690607733,
+   "lines20": 0.3411602209944751
+  },
+  {
+   "definition": "patch",
+   "model": "Trained on patch sites",
+   "positives": 724,
+   "top1": 0.10359116022099447,
+   "top5": 0.2983425414364641,
+   "lines20": 0.27486187845303867
+  },
+  {
+   "definition": "patch",
+   "model": "Baseline: fix history, then size",
+   "positives": 724,
+   "top1": 0.12845303867403315,
+   "top5": 0.2886740331491713,
+   "lines20": 0.2361878453038674
+  },
+  {
+   "definition": "patch",
+   "model": "Baseline: fix history",
+   "positives": 724,
+   "top1": 0.09944751381215469,
+   "top5": 0.1685082872928177,
+   "lines20": 0.2638121546961326
+  },
+  {
+   "definition": "patch",
+   "model": "Baseline: size",
+   "positives": 724,
+   "top1": 0.09668508287292818,
+   "top5": 0.2845303867403315,
+   "lines20": 0.14502762430939226
+  },
+  {
+   "definition": "crash",
+   "model": "Trained on crash sites",
+   "positives": 920,
+   "top1": 0.27391304347826084,
+   "top5": 0.5260869565217391,
+   "lines20": 0.5521739130434783
+  },
+  {
+   "definition": "crash",
+   "model": "Trained on patch sites",
+   "positives": 920,
+   "top1": 0.12934782608695652,
+   "top5": 0.3467391304347826,
+   "lines20": 0.31521739130434784
+  },
+  {
+   "definition": "crash",
+   "model": "Baseline: fix history, then size",
+   "positives": 920,
+   "top1": 0.1282608695652174,
+   "top5": 0.2891304347826087,
+   "lines20": 0.23369565217391305
+  },
+  {
+   "definition": "crash",
+   "model": "Baseline: fix history",
+   "positives": 920,
+   "top1": 0.0891304347826087,
+   "top5": 0.18695652173913044,
+   "lines20": 0.28804347826086957
+  },
+  {
+   "definition": "crash",
+   "model": "Baseline: size",
+   "positives": 920,
+   "top1": 0.0891304347826087,
+   "top5": 0.27608695652173915,
+   "lines20": 0.1282608695652174
+  },
+  {
+   "definition": "either",
+   "model": "Trained on crash sites",
+   "positives": 1506,
+   "top1": 0.19322709163346613,
+   "top5": 0.42231075697211157,
+   "lines20": 0.45683930942895085
+  },
+  {
+   "definition": "either",
+   "model": "Trained on patch sites",
+   "positives": 1506,
+   "top1": 0.11288180610889774,
+   "top5": 0.31673306772908366,
+   "lines20": 0.2921646746347942
+  },
+  {
+   "definition": "either",
+   "model": "Baseline: fix history, then size",
+   "positives": 1506,
+   "top1": 0.12151394422310757,
+   "top5": 0.2749003984063745,
+   "lines20": 0.22775564409030544
+  },
+  {
+   "definition": "either",
+   "model": "Baseline: fix history",
+   "positives": 1506,
+   "top1": 0.08698539176626827,
+   "top5": 0.17197875166002657,
+   "lines20": 0.27622841965471445
+  },
+  {
+   "definition": "either",
+   "model": "Baseline: size",
+   "positives": 1506,
+   "top1": 0.08897742363877822,
+   "top5": 0.2695883134130146,
+   "lines20": 0.13147410358565736
+  },
+  {
+   "definition": "both",
+   "model": "Trained on crash sites",
+   "positives": 138,
+   "top1": 0.2318840579710145,
+   "top5": 0.47101449275362317,
+   "lines20": 0.4855072463768116
+  },
+  {
+   "definition": "both",
+   "model": "Trained on patch sites",
+   "positives": 138,
+   "top1": 0.17391304347826086,
+   "top5": 0.42028985507246375,
+   "lines20": 0.35507246376811596
+  },
+  {
+   "definition": "both",
+   "model": "Baseline: fix history, then size",
+   "positives": 138,
+   "top1": 0.2028985507246377,
+   "top5": 0.4420289855072464,
+   "lines20": 0.3115942028985507
+  },
+  {
+   "definition": "both",
+   "model": "Baseline: fix history",
+   "positives": 138,
+   "top1": 0.16666666666666666,
+   "top5": 0.2536231884057971,
+   "lines20": 0.2898550724637681
+  },
+  {
+   "definition": "both",
+   "model": "Baseline: size",
+   "positives": 138,
+   "top1": 0.13043478260869565,
+   "top5": 0.391304347826087,
+   "lines20": 0.18115942028985507
+  }
+ ],
+ "ci": [
+  {
+   "definition": "patch",
+   "comparison": "Trained on crash sites vs Trained on patch sites",
+   "budget": "top 1%",
+   "diff": -0.0055248618784530384,
+   "low": -0.03305962581757339,
+   "high": 0.024460541658416386,
+   "verdict": "tie"
+  },
+  {
+   "definition": "patch",
+   "comparison": "Trained on crash sites vs Trained on patch sites",
+   "budget": "top 5%",
+   "diff": 0.0013812154696132596,
+   "low": -0.04892364817823161,
+   "high": 0.06169664864069453,
+   "verdict": "tie"
+  },
+  {
+   "definition": "patch",
+   "comparison": "Trained on patch sites vs Baseline: fix history, then size",
+   "budget": "top 1%",
+   "diff": -0.024861878453038673,
+   "low": -0.05994448395764185,
+   "high": 0.004997096852468079,
+   "verdict": "tie"
+  },
+  {
+   "definition": "patch",
+   "comparison": "Trained on patch sites vs Baseline: fix history, then size",
+   "budget": "top 5%",
+   "diff": 0.009668508287292817,
+   "low": -0.04658552260096882,
+   "high": 0.06658395457697637,
+   "verdict": "tie"
+  },
+  {
+   "definition": "patch",
+   "comparison": "Trained on crash sites vs Baseline: fix history, then size",
+   "budget": "top 1%",
+   "diff": -0.03038674033149171,
+   "low": -0.06522522650863297,
+   "high": 0.0040407651254519596,
+   "verdict": "tie"
+  },
+  {
+   "definition": "patch",
+   "comparison": "Trained on crash sites vs Baseline: fix history, then size",
+   "budget": "top 5%",
+   "diff": 0.011049723756906077,
+   "low": -0.038385281032082746,
+   "high": 0.0700003805175038,
+   "verdict": "tie"
+  },
+  {
+   "definition": "crash",
+   "comparison": "Trained on crash sites vs Trained on patch sites",
+   "budget": "top 1%",
+   "diff": 0.14456521739130435,
+   "low": 0.09785805844036936,
+   "high": 0.19367315929267068,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "crash",
+   "comparison": "Trained on crash sites vs Trained on patch sites",
+   "budget": "top 5%",
+   "diff": 0.1793478260869565,
+   "low": 0.13425750356540905,
+   "high": 0.22860131138445336,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "crash",
+   "comparison": "Trained on patch sites vs Baseline: fix history, then size",
+   "budget": "top 1%",
+   "diff": 0.0010869565217391304,
+   "low": -0.019116596435144823,
+   "high": 0.021256172079520998,
+   "verdict": "tie"
+  },
+  {
+   "definition": "crash",
+   "comparison": "Trained on patch sites vs Baseline: fix history, then size",
+   "budget": "top 5%",
+   "diff": 0.057608695652173914,
+   "low": 0.025605899841776827,
+   "high": 0.09202736618380788,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "crash",
+   "comparison": "Trained on crash sites vs Baseline: fix history, then size",
+   "budget": "top 1%",
+   "diff": 0.14565217391304347,
+   "low": 0.10252737793196293,
+   "high": 0.19328184290943276,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "crash",
+   "comparison": "Trained on crash sites vs Baseline: fix history, then size",
+   "budget": "top 5%",
+   "diff": 0.23695652173913043,
+   "low": 0.18466573114252696,
+   "high": 0.2928647988743585,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "either",
+   "comparison": "Trained on crash sites vs Trained on patch sites",
+   "budget": "top 1%",
+   "diff": 0.08034528552456839,
+   "low": 0.04999750499001996,
+   "high": 0.11315066150331667,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "either",
+   "comparison": "Trained on crash sites vs Trained on patch sites",
+   "budget": "top 5%",
+   "diff": 0.10557768924302789,
+   "low": 0.06922900494001412,
+   "high": 0.14628701364069796,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "either",
+   "comparison": "Trained on patch sites vs Baseline: fix history, then size",
+   "budget": "top 1%",
+   "diff": -0.008632138114209827,
+   "low": -0.03169912257292264,
+   "high": 0.011543243499265844,
+   "verdict": "tie"
+  },
+  {
+   "definition": "either",
+   "comparison": "Trained on patch sites vs Baseline: fix history, then size",
+   "budget": "top 5%",
+   "diff": 0.04183266932270916,
+   "low": 0.005721206460621155,
+   "high": 0.07886773979942671,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "either",
+   "comparison": "Trained on crash sites vs Baseline: fix history, then size",
+   "budget": "top 1%",
+   "diff": 0.07171314741035857,
+   "low": 0.04024060054229397,
+   "high": 0.1049422113309681,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "either",
+   "comparison": "Trained on crash sites vs Baseline: fix history, then size",
+   "budget": "top 5%",
+   "diff": 0.14741035856573706,
+   "low": 0.10292058218011642,
+   "high": 0.19606590836008425,
+   "verdict": "first wins"
+  },
+  {
+   "definition": "both",
+   "comparison": "Trained on crash sites vs Trained on patch sites",
+   "budget": "top 1%",
+   "diff": 0.057971014492753624,
+   "low": -0.008781989377112505,
+   "high": 0.12403100775193798,
+   "verdict": "tie"
+  },
+  {
+   "definition": "both",
+   "comparison": "Trained on crash sites vs Trained on patch sites",
+   "budget": "top 5%",
+   "diff": 0.050724637681159424,
+   "low": -0.03268241722918676,
+   "high": 0.12802580645161277,
+   "verdict": "tie"
+  },
+  {
+   "definition": "both",
+   "comparison": "Trained on patch sites vs Baseline: fix history, then size",
+   "budget": "top 1%",
+   "diff": -0.028985507246376812,
+   "low": -0.08108108108108109,
+   "high": 0.02516932752781803,
+   "verdict": "tie"
+  },
+  {
+   "definition": "both",
+   "comparison": "Trained on patch sites vs Baseline: fix history, then size",
+   "budget": "top 5%",
+   "diff": -0.021739130434782608,
+   "low": -0.1144578313253012,
+   "high": 0.06622616292986516,
+   "verdict": "tie"
+  },
+  {
+   "definition": "both",
+   "comparison": "Trained on crash sites vs Baseline: fix history, then size",
+   "budget": "top 1%",
+   "diff": 0.028985507246376812,
+   "low": -0.039480219588706865,
+   "high": 0.10136858797573074,
+   "verdict": "tie"
+  },
+  {
+   "definition": "both",
+   "comparison": "Trained on crash sites vs Baseline: fix history, then size",
+   "budget": "top 5%",
+   "diff": 0.028985507246376812,
+   "low": -0.07377808136004857,
+   "high": 0.12783834586466156,
+   "verdict": "tie"
+  }
+ ]
+}

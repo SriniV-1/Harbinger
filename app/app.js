@@ -149,8 +149,8 @@ function tip(e) {
 }
 
 $("date").addEventListener("input", (e) => { state.di = +e.target.value; state.revealed = false; $("reveal").disabled = false; draw(); });
-document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
-  document.querySelectorAll(".seg button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
+document.querySelectorAll("#time-machine .seg button").forEach((b) => b.addEventListener("click", () => {
+  document.querySelectorAll("#time-machine .seg button").forEach((x) => { x.classList.toggle("on", x === b); x.setAttribute("aria-checked", x === b); });
   state.ranking = b.dataset.r; move();
 }));
 $("reveal").addEventListener("click", () => {

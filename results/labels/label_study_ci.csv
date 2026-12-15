@@ -1,0 +1,25 @@
+definition,comparison,budget,diff,low,high,verdict
+patch,Trained on crash sites vs Trained on patch sites,top 1%,-0.0055248618784530384,-0.03305962581757339,0.024460541658416386,tie
+patch,Trained on crash sites vs Trained on patch sites,top 5%,0.0013812154696132596,-0.04892364817823161,0.06169664864069453,tie
+patch,"Trained on patch sites vs Baseline: fix history, then size",top 1%,-0.024861878453038673,-0.05994448395764185,0.004997096852468079,tie
+patch,"Trained on patch sites vs Baseline: fix history, then size",top 5%,0.009668508287292817,-0.04658552260096882,0.06658395457697637,tie
+patch,"Trained on crash sites vs Baseline: fix history, then size",top 1%,-0.03038674033149171,-0.06522522650863297,0.0040407651254519596,tie
+patch,"Trained on crash sites vs Baseline: fix history, then size",top 5%,0.011049723756906077,-0.038385281032082746,0.0700003805175038,tie
+crash,Trained on crash sites vs Trained on patch sites,top 1%,0.14456521739130435,0.09785805844036936,0.19367315929267068,first wins
+crash,Trained on crash sites vs Trained on patch sites,top 5%,0.1793478260869565,0.13425750356540905,0.22860131138445336,first wins
+crash,"Trained on patch sites vs Baseline: fix history, then size",top 1%,0.0010869565217391304,-0.019116596435144823,0.021256172079520998,tie
+crash,"Trained on patch sites vs Baseline: fix history, then size",top 5%,0.057608695652173914,0.025605899841776827,0.09202736618380788,first wins
+crash,"Trained on crash sites vs Baseline: fix history, then size",top 1%,0.14565217391304347,0.10252737793196293,0.19328184290943276,first wins
+crash,"Trained on crash sites vs Baseline: fix history, then size",top 5%,0.23695652173913043,0.18466573114252696,0.2928647988743585,first wins
+either,Trained on crash sites vs Trained on patch sites,top 1%,0.08034528552456839,0.04999750499001996,0.11315066150331667,first wins
+either,Trained on crash sites vs Trained on patch sites,top 5%,0.10557768924302789,0.06922900494001412,0.14628701364069796,first wins
+either,"Trained on patch sites vs Baseline: fix history, then size",top 1%,-0.008632138114209827,-0.03169912257292264,0.011543243499265844,tie
+either,"Trained on patch sites vs Baseline: fix history, then size",top 5%,0.04183266932270916,0.005721206460621155,0.07886773979942671,first wins
+either,"Trained on crash sites vs Baseline: fix history, then size",top 1%,0.07171314741035857,0.04024060054229397,0.1049422113309681,first wins
+either,"Trained on crash sites vs Baseline: fix history, then size",top 5%,0.14741035856573706,0.10292058218011642,0.19606590836008425,first wins
+both,Trained on crash sites vs Trained on patch sites,top 1%,0.057971014492753624,-0.008781989377112505,0.12403100775193798,tie
+both,Trained on crash sites vs Trained on patch sites,top 5%,0.050724637681159424,-0.03268241722918676,0.12802580645161277,tie
+both,"Trained on patch sites vs Baseline: fix history, then size",top 1%,-0.028985507246376812,-0.08108108108108109,0.02516932752781803,tie
+both,"Trained on patch sites vs Baseline: fix history, then size",top 5%,-0.021739130434782608,-0.1144578313253012,0.06622616292986516,tie
+both,"Trained on crash sites vs Baseline: fix history, then size",top 1%,0.028985507246376812,-0.039480219588706865,0.10136858797573074,tie
+both,"Trained on crash sites vs Baseline: fix history, then size",top 5%,0.028985507246376812,-0.07377808136004857,0.12783834586466156,tie
