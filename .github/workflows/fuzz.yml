@@ -1,0 +1,49 @@
+name: Forecast-guided fuzzing
+
+# Manual start only. Crashes are uploaded as private workflow artifacts for
+# human review; this workflow never opens issues or contacts any project.
+on:
+  workflow_dispatch:
+    inputs:
+      recipe:
+        description: "Build recipe"
+        default: "configs/fuzz/lcms.yaml"
+      seconds:
+        description: "Seconds per (harness, target) run"
+        default: "120"
+      top:
+        description: "Forecast targets to focus on"
+        default: "5"
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        arm: [focused, unfocused]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang llvm
+          pip install -e .
+      - name: Campaign
+        run: |
+          python scripts/fuzz_campaign.py --recipe "${{ inputs.recipe }}" \
+            --seconds "${{ inputs.seconds }}" --top "${{ inputs.top }}" \
+            ${{ matrix.arm == 'unfocused' && '--unfocused' || '' }}
+      - name: Upload results (private to this repo)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-${{ matrix.arm }}-${{ github.run_id }}
+          path: results/fuzz/campaigns
+          retention-days: 30

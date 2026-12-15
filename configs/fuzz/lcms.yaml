@@ -1,0 +1,19 @@
+# Little-CMS, harnesses from google/oss-fuzz projects/lcms (built without their build.sh)
+project: mm2/Little-CMS
+repo: https://github.com/mm2/Little-CMS
+oss_fuzz_project: lcms
+library_sources: ["src/*.c"]
+include_dirs: ["include", "src"]
+defines: []
+harnesses:
+  - cms_transform_fuzzer
+  - cms_profile_fuzzer
+  - cmsIT8_load_fuzzer
+  - cms_universal_transform_fuzzer
+  - cms_transform_all_fuzzer
+  - cms_postscript_fuzzer
+  - cms_md5_fuzzer
+  - cms_dict_fuzzer
+  - cms_cgats_fuzzer
+dictionary: icc.dict
+link_flags: ["-lm"]
