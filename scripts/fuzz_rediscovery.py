@@ -1,0 +1,211 @@
+"""Head-to-head: does aiming fuzzers at Harbinger's forecast rediscover known bugs faster?
+
+For each known OSS-Fuzz bug of a project (one per fixed version):
+  - check out the parent of the fix commit (the bug is still there) and build the harnesses;
+  - pick the harness whose seed inputs reach the bug's crash frames (same harness for every arm);
+  - run three arms, --trials each, --seconds per trial, libFuzzer stopping at the first crash:
+      none      no focus (plain libFuzzer, the control)
+      forecast  -focus_function = the highest-ranked function in the crash-site forecast made
+                at the quarterly cutoff before the fix (walk-forward, trained only on earlier
+                quarters), among those the harness's seeds reach
+      oracle    -focus_function = the bug's own crash frame (upper bound, uses the answer)
+  - a trial "rediscovers" the bug if its crash's top frames overlap the bug's crash state.
+
+Writes results/fuzz/rediscovery/<project>.md and .csv. Rediscovered crashes are already-fixed,
+public OSS-Fuzz bugs; anything else that crashes is saved privately for review.
+
+  python scripts/fuzz_rediscovery.py --recipe configs/fuzz/lcms.yaml --preds .cache/crash_preds.pkl
+"""
+from __future__ import annotations
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from harbinger.fuzz.rig import Recipe, build, collect_seeds, focus_probe, run_one  # noqa: E402
+from harbinger.code.graph import short_name  # noqa: E402
+
+ARMS = ("none", "forecast", "oracle")
+
+
+def worktree(repo: Path, sha: str, dest: Path) -> Path:
+    if not dest.exists():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "-C", str(repo), "worktree", "add", "--detach", "-f", str(dest.resolve()), sha],
+                       check=True, capture_output=True)
+    return dest
+
+
+def bugs_for(project: str, one_per_version: bool = True) -> pd.DataFrame:
+    a = pd.read_pickle("results/labels/agreement.pkl")
+    a = a[a.project == project].copy()
+    a["frames"] = a.frames.map(lambda f: [x for x in f if not x.endswith((".c", ".cc", ".cpp"))][:3])
+    a = a[a.frames.map(len) > 0]
+    return a.drop_duplicates("sha") if one_per_version else a
+
+
+def matches(crash, frames: list[str]) -> bool:
+    if crash is None or not crash.frames:
+        return False
+    got = [short_name(f) for f in crash.frames[:3]]
+    return bool(set(got) & set(frames)) and (got[0] in frames or frames[0] in got)
+
+
+def forecast_ranking(preds: pd.DataFrame, project: str, fix_ts: pd.Timestamp, horizon: int = 90) -> list[str]:
+    p = preds[preds.project == project]
+    cut = [c for c in sorted(p.cutoff.unique()) if c <= fix_ts < c + pd.Timedelta(days=horizon)]
+    if not cut:
+        return []
+    q = p[p.cutoff == cut[0]].sort_values("p_crash_model", ascending=False)
+    return [short_name(n) for n in q.name.tolist()]
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--recipe", required=True, type=Path)
+    ap.add_argument("--preds", type=Path, default=Path(".cache/crash_preds.pkl"))
+    ap.add_argument("--seconds", type=int, default=300)
+    ap.add_argument("--trials", type=int, default=3)
+    ap.add_argument("--top", type=int, default=50, help="forecast functions considered for focus")
+    ap.add_argument("--hub-frac", type=float, default=0.5,
+                    help="skip forecast functions run by more than this share of seed inputs")
+    ap.add_argument("--segments", type=int, default=5, help="forecast functions the forecast arm cycles through")
+    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--max-bugs", type=int, default=0)
+    ap.add_argument("--since", default="2022-04-01")
+    ap.add_argument("--work", type=Path, default=Path(".cache/fuzzwork/rediscovery"))
+    a = ap.parse_args()
+
+    r = Recipe.load(a.recipe)
+    name = r.project.split("/")[-1]
+    repo = Path(".cache/repos") / (r.project.replace("/", "__") + ".git")
+    harness_dir = Path(".cache/fuzzwork/oss-fuzz/projects") / r.oss_fuzz_project
+    preds = pd.read_pickle(a.preds)
+    bugs = bugs_for(r.project)
+    bugs["fix_ts"] = [pd.Timestamp(subprocess.run(["git", "-C", str(repo), "show", "-s", "--format=%cI", s],
+                                                  capture_output=True, text=True).stdout.strip()).tz_convert("UTC")
+                      for s in bugs.sha]
+    bugs = bugs[bugs.fix_ts >= pd.Timestamp(a.since, tz="UTC")].sort_values("fix_ts")
+    if a.max_bugs:
+        bugs = bugs.head(a.max_bugs)
+    out = Path("results/fuzz/rediscovery")
+    out.mkdir(parents=True, exist_ok=True)
+    csv_path = out / f"{name}.csv"
+    done = pd.read_csv(csv_path) if csv_path.exists() else pd.DataFrame()
+    rows = done.to_dict("records")
+
+    for b in bugs.itertuples():
+        if len(done) and b.vuln_id in set(done.vuln_id):
+            continue
+        parent = subprocess.run(["git", "-C", str(repo), "rev-parse", f"{b.sha}^"], capture_output=True,
+                                text=True).stdout.strip()
+        src = worktree(repo, parent, a.work / "src" / parent[:12])
+        bins = build(r, src, harness_dir, a.work / "build" / parent[:12], jobs=a.jobs)
+        seeds = collect_seeds(r, src, a.work / "seeds" / parent[:12])
+        frames = [short_name(f) for f in b.frames]
+        best = None
+        for f in frames:  # harness whose seeds reach the crash state, innermost frame first
+            hits = sorted(((focus_probe(x, seeds, f), x) for x in bins), key=lambda t: (-t[0], t[1].name))
+            if hits and hits[0][0] > 0:
+                best = (hits[0][1], f)
+                break
+        base = {"vuln_id": b.vuln_id, "fix": b.sha[:12], "fix_date": str(b.fix_ts.date()), "crash": b.crash_type,
+                "frames": " <- ".join(frames), "harnesses_built": len(bins)}
+        if best is None:
+            rows.append({**base, "arm": "skipped", "note": "no harness's seeds reach the crash state"})
+            pd.DataFrame(rows).to_csv(csv_path, index=False)
+            continue
+        harness, oracle = best
+        ranking = forecast_ranking(preds, r.project, b.fix_ts)
+        rank_of_bug = next((i + 1 for i, n in enumerate(ranking) if n in frames), None)
+        n_seeds = sum(1 for _ in seeds.iterdir())
+        # top forecast functions this harness reaches, skipping hubs most inputs already run
+        # (context setup, allocators, plugin lookup): focusing on those gives libFuzzer no direction
+        forecast_foci = []
+        for n in ranking[:a.top]:
+            touched = focus_probe(harness, seeds, n)
+            if 0 < touched <= a.hub_frac * n_seeds:
+                forecast_foci.append(n)
+            if len(forecast_foci) == a.segments:
+                break
+        jobs = []
+        for arm in ARMS:
+            foci = {"none": [None], "forecast": forecast_foci, "oracle": [oracle]}[arm]
+            if not foci:
+                continue
+            for t in range(a.trials):
+                jobs.append((arm, t, foci))
+        from concurrent.futures import ThreadPoolExecutor
+
+        def go(j):
+            arm, t, foci = j
+            rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
+            seg = a.seconds // len(foci)
+            found_at, crashes, cov, offset = None, [], None, 0.0
+            for focus in foci:  # the forecast arm splits its budget over its foci, sharing one corpus
+                rec = run_one(harness, focus, seg, rd, seeds, None, keep_going=True)
+                for when, c in rec["crashes"]:
+                    crashes.append(c)
+                    if found_at is None and matches(c, frames):
+                        found_at = offset + when
+                cov = rec["cov"]
+                offset += rec["seconds"]
+                for f in (rd / "crashes").iterdir():  # replay only this segment's new crashes next time
+                    f.rename(f.with_name("seen-" + f.name)) if f.name.startswith("crash-") else None
+            kinds = sorted({" <- ".join(c.frames[:2]) for c in crashes if not matches(c, frames)})
+            return {**base, "arm": arm, "trial": t, "harness": harness.name, "focus": " | ".join(x or "" for x in foci),
+                    "bug_rank_in_forecast": rank_of_bug, "forecast_size": len(ranking),
+                    "found": found_at is not None, "time_to_find": found_at, "seconds": round(offset, 1),
+                    "cov": cov, "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5])}
+        with ThreadPoolExecutor(a.jobs) as ex:
+            res = list(ex.map(go, jobs))
+        rows += res
+        pd.DataFrame(rows).to_csv(csv_path, index=False)
+        print(b.vuln_id, {arm: sum(x["found"] for x in res if x["arm"] == arm) for arm in ARMS}, flush=True)
+
+    write_report(pd.DataFrame(rows), out / f"{name}.md", r.project, a)
+
+
+def write_report(df: pd.DataFrame, path: Path, project: str, a) -> None:
+    ran = df[df.arm != "skipped"]
+    lines = [f"# Rediscovering known bugs: {project}", "",
+             f"Each known OSS-Fuzz bug is fuzzed on the version just before its fix: {a.trials} trials x "
+             f"{a.seconds}s per arm, same harness and seeds in every arm. 'Forecast' aims libFuzzer "
+             "(-focus_function) at the top forecast functions from before the fix (up to "
+             f"{a.segments}, budget split evenly, shared corpus), skipping functions every seed input already runs; "
+             "'oracle' aims at the bug's own crash frame (an upper bound). libFuzzer runs in fork mode and keeps "
+             "going after crashes, so shallow bugs in old versions do not end a trial.", ""]
+    if len(ran):
+        g = ran.groupby("arm").agg(trials=("found", "size"), found=("found", "sum"),
+                                   other=("other_crash_kinds", "sum"))
+        g["found rate"] = (g.found / g.trials).map("{:.0%}".format)
+        lines += ["| arm | trials | rediscovered | other crash kinds | rate |", "|---|---|---|---|---|"]
+        for arm in [x for x in ARMS if x in g.index]:
+            s = g.loc[arm]
+            lines.append(f"| {arm} | {s.trials} | {s.found} | {s.other} | {s['found rate']} |")
+        bugs_found = ran[ran.found].groupby("arm").vuln_id.nunique()
+        lines += ["", "Distinct bugs rediscovered at least once: " +
+                  ", ".join(f"{arm} {bugs_found.get(arm, 0)}" for arm in ARMS) +
+                  f" (of {ran.vuln_id.nunique()} bugs run).", "", "## Per bug", ""]
+        for v, d in ran.groupby("vuln_id", sort=False):
+            d0 = d.iloc[0]
+            per = ", ".join(f"{arm} {int(d[d.arm == arm].found.sum())}/{int((d.arm == arm).sum())}"
+                            for arm in ARMS if (d.arm == arm).any())
+            rank = d0.bug_rank_in_forecast
+            rank_s = f"rank {int(rank)} of {int(d0.forecast_size)}" if pd.notna(rank) else "not ranked"
+            lines.append(f"- {v} ({d0.fix_date}, {d0.crash}, {d0.frames}): harness {d0.harness}; "
+                         f"forecast focus `{(d[d.arm == 'forecast'].focus.iloc[0] if (d.arm == 'forecast').any() else '-')}`;"
+                         f" bug frame {rank_s} in forecast. Found: {per}")
+    sk = df[df.arm == "skipped"]
+    if len(sk):
+        lines += ["", "Skipped (no harness's seeds reach the crash state): " + ", ".join(sk.vuln_id)]
+    path.write_text("\n".join(lines) + "\n")
+    print("\n".join(lines))
+
+
+if __name__ == "__main__":
+    main()

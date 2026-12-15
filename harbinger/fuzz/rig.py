@@ -89,9 +89,13 @@ def build(r: Recipe, src: Path, harness_dir: Path, out: Path, jobs: int = 4) -> 
 
 
 def fuzz_command(binary: Path, corpus: Path, artifacts: Path, seconds: int, focus: str | None,
-                 dictionary: Path | None = None) -> list[str]:
+                 dictionary: Path | None = None, keep_going: bool = False) -> list[str]:
+    """keep_going: fork mode that records each crash and carries on, so a shallow bug that
+    fires in seconds does not end the run before a deeper one is reached."""
     cmd = [str(binary), str(corpus), f"-max_total_time={seconds}", f"-artifact_prefix={artifacts}/",
            "-print_final_stats=1", "-timeout=10", "-rss_limit_mb=2048"]
+    if keep_going:
+        cmd += ["-fork=1", "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1"]
     if focus:
         cmd.append(f"-focus_function={focus}")
     if dictionary and dictionary.exists():
@@ -145,15 +149,31 @@ def pair_targets(binaries: list[Path], seeds: Path, targets: list[str], per_targ
     return pairs
 
 
+def replay_artifacts(binary: Path, arts: Path, t0: float, limit: int = 60) -> list[tuple[float, Crash]]:
+    """Re-run each saved crash input to get its report; (seconds after start, crash), oldest first."""
+    out = []
+    files = sorted((f for f in arts.iterdir() if f.name.startswith("crash-")), key=lambda f: f.stat().st_mtime)
+    for f in files[:limit]:
+        try:
+            p = subprocess.run([str(binary.resolve()), str(f.resolve())], capture_output=True, text=True,
+                               errors="replace", timeout=60, env=_env(), cwd=arts)
+        except subprocess.TimeoutExpired:
+            continue
+        c = parse_report(p.stdout + p.stderr)
+        if c is not None:
+            out.append((round(f.stat().st_mtime - t0, 1), c))
+    return out
+
+
 def run_one(binary: Path, focus: str | None, seconds: int, run_dir: Path, seeds: Path | None,
-            dictionary: Path | None) -> dict:
+            dictionary: Path | None, keep_going: bool = False) -> dict:
     corpus, arts = run_dir / "corpus", run_dir / "crashes"
     if seeds and seeds.exists() and not corpus.exists():
         shutil.copytree(seeds, corpus)
     corpus.mkdir(parents=True, exist_ok=True)
     arts.mkdir(parents=True, exist_ok=True)
     cmd = fuzz_command(binary.resolve(), corpus.resolve(), arts.resolve(), seconds, focus,
-                       dictionary.resolve() if dictionary else None)
+                       dictionary.resolve() if dictionary else None, keep_going)
     t0 = time.time()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=seconds + 300,
@@ -162,7 +182,8 @@ def run_one(binary: Path, focus: str | None, seconds: int, run_dir: Path, seeds:
     except subprocess.TimeoutExpired as e:
         log = (e.stdout or b"").decode(errors="replace") + (e.stderr or b"").decode(errors="replace")
     (run_dir / "log.txt").write_text(log)
-    return {"harness": binary.name, "target": focus or "", "seconds": round(time.time() - t0, 1),
+    crashes = replay_artifacts(binary, arts, t0) if keep_going else []
+    return {"crashes": crashes, "harness": binary.name, "target": focus or "", "seconds": round(time.time() - t0, 1),
             "focus_found": focus_was_set(log) if focus else None, "crash": parse_report(log),
             "cov": final_stat(log, "cov"), "execs": final_stat(log, "stat::number_of_executed_units"),
             "cmd": shlex.join(cmd), "artifacts": sorted(x.name for x in arts.iterdir())}
