@@ -9,6 +9,10 @@ For each known OSS-Fuzz bug of a project (one per fixed version):
                 at the quarterly cutoff before the fix (walk-forward, trained only on earlier
                 quarters), among those the harness's seeds reach
       oracle    -focus_function = the bug's own crash frame (upper bound, uses the answer)
+      loop      the closed loop (harbinger/fuzz/loop.py): the top --loop-top forecast functions are
+                arms with the forecast probability as prior; 60-second focused slices go to the arm
+                where a crash is still most likely, updating each arm's posterior from how much the
+                fuzzer has exercised it without crashing (run with --arms loop --tag loop)
   - a trial "rediscovers" the bug if its crash's top frames overlap the bug's crash state.
 
 Writes results/fuzz/rediscovery/<project>.md and .csv. Rediscovered crashes are already-fixed,
@@ -28,8 +32,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harbinger.fuzz.rig import Recipe, build, collect_seeds, focus_probe, run_one  # noqa: E402
 from harbinger.code.graph import short_name  # noqa: E402
+from harbinger.fuzz.loop import Arm, run_loop  # noqa: E402
 
-ARMS = ("none", "forecast", "oracle")
+ARMS = ("none", "forecast", "oracle", "loop")
 
 
 def worktree(repo: Path, sha: str, dest: Path) -> Path:
@@ -55,13 +60,18 @@ def matches(crash, frames: list[str]) -> bool:
     return bool(set(got) & set(frames)) and (got[0] in frames or frames[0] in got)
 
 
-def forecast_ranking(preds: pd.DataFrame, project: str, fix_ts: pd.Timestamp, horizon: int = 90) -> list[str]:
+def forecast_scores(preds: pd.DataFrame, project: str, fix_ts: pd.Timestamp, horizon: int = 90) -> list[tuple[str, float]]:
+    """(function, crash probability), best first, from the forecast made at the cutoff before the fix."""
     p = preds[preds.project == project]
     cut = [c for c in sorted(p.cutoff.unique()) if c <= fix_ts < c + pd.Timedelta(days=horizon)]
     if not cut:
         return []
     q = p[p.cutoff == cut[0]].sort_values("p_crash_model", ascending=False)
-    return [short_name(n) for n in q.name.tolist()]
+    return [(short_name(n), float(v)) for n, v in zip(q.name, q.p_crash_model)]
+
+
+def forecast_ranking(preds: pd.DataFrame, project: str, fix_ts: pd.Timestamp, horizon: int = 90) -> list[str]:
+    return [n for n, _ in forecast_scores(preds, project, fix_ts, horizon)]
 
 
 def main() -> None:
@@ -74,6 +84,10 @@ def main() -> None:
     ap.add_argument("--hub-frac", type=float, default=0.5,
                     help="skip forecast functions run by more than this share of seed inputs")
     ap.add_argument("--segments", type=int, default=5, help="forecast functions the forecast arm cycles through")
+    ap.add_argument("--arms", default="none,forecast,oracle")
+    ap.add_argument("--tag", default="", help="suffix for the results files, e.g. loop")
+    ap.add_argument("--loop-top", type=int, default=50, help="forecast functions the loop arm allocates over")
+    ap.add_argument("--slice", type=int, default=60, help="loop arm slice length (seconds)")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--max-bugs", type=int, default=0)
     ap.add_argument("--since", default="2022-04-01")
@@ -94,6 +108,8 @@ def main() -> None:
         bugs = bugs.head(a.max_bugs)
     out = Path("results/fuzz/rediscovery")
     out.mkdir(parents=True, exist_ok=True)
+    arms_run = tuple(x for x in a.arms.split(",") if x)
+    name = name + (f"_{a.tag}" if a.tag else "")
     csv_path = out / f"{name}.csv"
     done = pd.read_csv(csv_path) if csv_path.exists() else pd.DataFrame()
     rows = done.to_dict("records")
@@ -120,7 +136,8 @@ def main() -> None:
             pd.DataFrame(rows).to_csv(csv_path, index=False)
             continue
         harness, oracle = best
-        ranking = forecast_ranking(preds, r.project, b.fix_ts)
+        scores = forecast_scores(preds, r.project, b.fix_ts)
+        ranking = [n for n, _ in scores]
         rank_of_bug = next((i + 1 for i, n in enumerate(ranking) if n in frames), None)
         n_seeds = sum(1 for _ in seeds.iterdir())
         # top forecast functions this harness reaches, skipping hubs most inputs already run
@@ -132,17 +149,68 @@ def main() -> None:
                 forecast_foci.append(n)
             if len(forecast_foci) == a.segments:
                 break
+        loop_arms = []
+        if "loop" in arms_run:  # every top forecast function the harness resolves, reached or not
+            for n, pr in scores[:a.loop_top]:
+                touched = focus_probe(harness, seeds, n)
+                if touched >= 0 and touched <= a.hub_frac * n_seeds:
+                    loop_arms.append((n, pr, touched / max(n_seeds, 1)))
         jobs = []
-        for arm in ARMS:
-            foci = {"none": [None], "forecast": forecast_foci, "oracle": [oracle]}[arm]
+        for arm in arms_run:
+            foci = {"none": [None], "forecast": forecast_foci, "oracle": [oracle],
+                    "loop": [n for n, _, _ in loop_arms]}[arm]
             if not foci:
                 continue
             for t in range(a.trials):
                 jobs.append((arm, t, foci))
         from concurrent.futures import ThreadPoolExecutor
 
+        def go_loop(t):
+            rd = a.work / "runs" / b.vuln_id / (f"loop_{a.tag}_{t}" if a.tag else f"loop_{t}")
+            st = {"offset": 0.0, "found_at": None, "crashes": [], "cov": None}
+            arms = [Arm(n, pr, reach=rc) for n, pr, rc in loop_arms]
+
+            def fuzz(arm, sec):
+                rec = run_one(harness, arm.name, int(sec), rd, seeds, None, keep_going=True)
+                for when, c in rec["crashes"]:
+                    st["crashes"].append(c)
+                    if st["found_at"] is None and matches(c, frames):
+                        st["found_at"] = st["offset"] + when
+                st["offset"] += rec["seconds"]
+                st["cov"] = rec["cov"]
+                for f in (rd / "crashes").iterdir():
+                    f.rename(f.with_name("seen-" + f.name)) if f.name.startswith("crash-") else None
+                return rec
+
+            def reach_of(arm):
+                corpus = rd / "corpus"
+                src_dir = corpus if corpus.exists() and any(corpus.iterdir()) else seeds
+                n = sum(1 for _ in src_dir.iterdir())
+                return max(focus_probe(harness, src_dir, arm.name, scratch=rd / "probe"), 0) / max(n, 1)
+
+            def attribute(rec, arms_):
+                names = {short_name(f) for _, c in rec["crashes"] for f in (c.frames[:3] if c else [])}
+                return [x for x in arms_ if x.name in names]
+
+            rd.mkdir(parents=True, exist_ok=True)
+            alloc, events = run_loop(arms, a.seconds, a.slice, fuzz, reach_of, attribute, seed=t,
+                                     log=rd / "loop.log")
+            order = [e["arm"] for e in events]
+            kinds = sorted({" <- ".join(c.frames[:2]) for c in st["crashes"] if not matches(c, frames)})
+            bug_arm = next((x for x in arms if x.name in frames), None)
+            return {**base, "arm": "loop", "trial": t, "harness": harness.name,
+                    "focus": " | ".join(dict.fromkeys(order)), "bug_rank_in_forecast": rank_of_bug,
+                    "forecast_size": len(ranking), "found": st["found_at"] is not None,
+                    "time_to_find": st["found_at"], "seconds": round(st["offset"], 1), "cov": st["cov"],
+                    "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
+                    "loop_arms": len(arms), "bug_in_arms": bug_arm is not None,
+                    "bug_arm_seconds": round(bug_arm.seconds, 1) if bug_arm else None,
+                    "bug_arm_q_end": round(alloc.q(bug_arm), 6) if bug_arm else None}
+
         def go(j):
             arm, t, foci = j
+            if arm == "loop":
+                return go_loop(t)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             seg = a.seconds // len(foci)
             found_at, crashes, cov, offset = None, [], None, 0.0
@@ -165,7 +233,7 @@ def main() -> None:
             res = list(ex.map(go, jobs))
         rows += res
         pd.DataFrame(rows).to_csv(csv_path, index=False)
-        print(b.vuln_id, {arm: sum(x["found"] for x in res if x["arm"] == arm) for arm in ARMS}, flush=True)
+        print(b.vuln_id, {arm: sum(x["found"] for x in res if x["arm"] == arm) for arm in arms_run}, flush=True)
 
     write_report(pd.DataFrame(rows), out / f"{name}.md", r.project, a)
 
@@ -189,7 +257,7 @@ def write_report(df: pd.DataFrame, path: Path, project: str, a) -> None:
             lines.append(f"| {arm} | {s.trials} | {s.found} | {s.other} | {s['found rate']} |")
         bugs_found = ran[ran.found].groupby("arm").vuln_id.nunique()
         lines += ["", "Distinct bugs rediscovered at least once: " +
-                  ", ".join(f"{arm} {bugs_found.get(arm, 0)}" for arm in ARMS) +
+                  ", ".join(f"{arm} {bugs_found.get(arm, 0)}" for arm in ARMS if arm in g.index) +
                   f" (of {ran.vuln_id.nunique()} bugs run).", "", "## Per bug", ""]
         for v, d in ran.groupby("vuln_id", sort=False):
             d0 = d.iloc[0]
