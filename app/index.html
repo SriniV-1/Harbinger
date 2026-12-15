@@ -13,7 +13,7 @@
     <a href="#time-machine" class="on">Time Machine</a>
     <a href="#wrong-answer">The Wrong Answer</a>
     <a href="#lab" class="soon" title="Coming next">Experiment Lab</a>
-    <a href="#ledger" class="soon" title="Coming next">Ledger</a>
+    <a href="#ledger">Ledger</a>
   </nav>
 </header>
 
@@ -106,7 +106,51 @@
     frames of an OSS-Fuzz bug fixed in the window. Differences tested with a paired bootstrap clustered by project and
     forecast date (95% CI). <a href="https://github.com/SriniV-1/Harbinger/blob/main/results/labels/label_study.md">Full report</a>.</footer>
 </main>
+<main id="ledger" class="view" hidden>
+  <section class="intro">
+    <p class="eyebrow">The Ledger</p>
+    <h1>Predictions that can't be edited after the fact.</h1>
+    <p class="lede">Every week Harbinger ranks every file in <span id="lg-projects">24</span> open-source projects by how likely it is
+      to need a security fix in the next 90 days. Before the window opens, the forecast is hashed and the hash is anchored
+      to the Bitcoin blockchain through OpenTimestamps. When the window closes, it is scored against the fixes that
+      actually shipped. Backtests can be tuned; this can't. Check any entry yourself, right here.</p>
+  </section>
+
+  <section class="tiles">
+    <div class="tile"><div class="v" id="lg-count">—</div><div class="k">sealed forecasts</div></div>
+    <div class="tile"><div class="v" id="lg-files">—</div><div class="k">files ranked in the latest one</div></div>
+    <div class="tile"><div class="v" id="lg-first">—</div><div class="k">days until the first window closes</div></div>
+    <div class="tile"><div class="v" id="lg-scored">—</div><div class="k">forecasts scored so far</div></div>
+  </section>
+
+  <section class="card">
+    <h2>Every sealed forecast</h2>
+    <div id="lg-table" class="ledger-table"></div>
+  </section>
+
+  <section class="card" id="lg-verify-card">
+    <div class="plot-head">
+      <h2>Verify the forecast of <span id="lg-vdate">—</span> in your browser</h2>
+      <div class="seg small"><button id="lg-run" class="on">Run checks</button><button id="lg-tamper">Tamper with one number</button></div>
+    </div>
+    <p class="muted small">Your browser downloads the sealed files and recomputes every hash with the Web Crypto API.
+      Nothing is taken on trust from this page.</p>
+    <ol id="lg-steps" class="steps"></ol>
+  </section>
+
+  <section class="card">
+    <div class="plot-head">
+      <h2>What it predicted: the 5 files most likely to need a security fix by <span id="lg-wend">—</span></h2>
+      <select id="lg-project" aria-label="Project"></select>
+    </div>
+    <div id="lg-top"></div>
+  </section>
+  <footer class="note">Scoring rule, fixed in advance: share of files that received a security fix (OSV, OSS-Fuzz) in the
+    window that the forecast ranked in its project's top 1%, against two baselines (past fix count, recent churn), after a
+    30-day grace period for late OSV entries. Proofs: <code>ots verify forecasts/&lt;date&gt;/manifest.json.ots</code>.</footer>
+</main>
 <script src="app.js"></script>
 <script src="wrong_answer.js"></script>
+<script src="ledger.js"></script>
 </body>
 </html>
