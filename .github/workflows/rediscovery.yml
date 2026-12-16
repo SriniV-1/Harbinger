@@ -45,6 +45,7 @@ jobs:
       recipe: ${{ steps.p.outputs.recipe }}
       arms: ${{ steps.p.outputs.arms }}
       seconds: ${{ steps.p.outputs.seconds }}
+      armsets: ${{ steps.p.outputs.armsets }}
       trials: ${{ steps.p.outputs.trials }}
     steps:
       - uses: actions/checkout@v4
@@ -59,7 +60,11 @@ jobs:
           req = yaml.safe_load(open(".github/run-requests/rediscovery.yml")) or {}
           recipe = "${{ inputs.recipe }}" or req.get("recipe") or "configs/fuzz/lcms.yaml"
           print("recipe=" + recipe)
-          print("arms=" + str(req.get("arms") or "none,forecast,oracle,loop"))
+          arms = str("${{ inputs.arms }}" or req.get("arms") or "none,forecast,oracle,loop")
+          print("arms=" + arms)
+          # one runner per (bug, arm) when `split_arms: true` (long trials: 4 arms x 3 h would pass
+          # the 6-hour job limit); otherwise one runner per bug running every arm
+          print("armsets=" + json.dumps(arms.split(",") if req.get("split_arms") else [arms]))
           r = yaml.safe_load(open(recipe))
           name = r["project"].split("/")[-1]
           n = len(json.load(open(f"configs/fuzz/rediscovery/{name}.json")))
@@ -76,11 +81,12 @@ jobs:
   bug:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 350
     strategy:
       fail-fast: false
       matrix:
         bug: ${{ fromJSON(needs.plan.outputs.bugs) }}
+        arms: ${{ fromJSON(needs.plan.outputs.armsets) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -102,11 +108,11 @@ jobs:
           rm -f results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.csv
           python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
             --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --bug-index ${{ matrix.bug }} \
-            --seconds ${{ needs.plan.outputs.seconds }} --trials ${{ needs.plan.outputs.trials }} --arms ${{ inputs.arms || needs.plan.outputs.arms }} --tag ci
+            --seconds ${{ needs.plan.outputs.seconds }} --trials ${{ needs.plan.outputs.trials }} --arms ${{ matrix.arms }} --tag ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: rediscovery-bug-${{ matrix.bug }}
+          name: rediscovery-bug-${{ matrix.bug }}-${{ strategy.job-index }}
           path: |
             results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.csv
           retention-days: 30
