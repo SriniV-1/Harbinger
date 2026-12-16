@@ -62,6 +62,7 @@ def main() -> None:
     crashes = crash_index(a.cache / "osv" / "OSS-Fuzz.zip")
     names = json.loads((a.cache / "introspector" / "names.json").read_text())
     frames = []
+    WANTED = set(FUNCTION_FEATURES) | set(COVERAGE_COLUMNS) | {"path", "name", "project", "cutoff", "crash_label"}
     for url in cfg["projects"]:
         slot = a.cache / "fdata" / (url.split("github.com/")[-1].replace("/", "__") + ".pkl")
         if not slot.exists():
@@ -70,15 +71,20 @@ def main() -> None:
         if not len(d):
             continue
         d["crash_label"] = crash_labels(d, crash_events(url, fix_table, crashes, a.cache), horizon)
-        frames.append(attach_coverage(d, url, names, a.cache))
+        d = attach_coverage(d, url, names, a.cache)
+        frames.append(d.drop(columns=[c for c in d.columns if c not in WANTED], errors="ignore"))
     frames = add_propagated(frames, a.cache)
     data = pd.concat(frames, ignore_index=True)
     base = list(FUNCTION_FEATURES) + PROPAGATED_COLUMNS
     keep = base + COVERAGE_COLUMNS + ["path", "name", "project", "cutoff"]
     d = data[keep].assign(label=data["crash_label"])
+    del data, frames  # 63 projects are ~6.6M rows: keep one copy, in float32
+    num = [c for c in d.select_dtypes(["float64", "int64"]).columns if c != "label"]
+    d[num] = d[num].astype("float32")
     print(f"{len(d):,} rows; coverage known for {float(d.cov_known.mean()):.1%} of rows", flush=True)
-    p0 = walk_forward(d, horizon, features=base)
-    p1 = walk_forward(d, horizon, features=base + COVERAGE_COLUMNS)
+    start = pd.Timestamp(a.score_from, tz="UTC")
+    p0 = walk_forward(d, horizon, features=base, test_from=start)
+    p1 = walk_forward(d, horizon, features=base + COVERAGE_COLUMNS, test_from=start)
     assert (p0["path"].to_numpy() == p1["path"].to_numpy()).all()
     p = p0.rename(columns={"p_model": "p_base"})
     p["p_cov"] = p1["p_model"].to_numpy()

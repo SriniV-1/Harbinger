@@ -157,7 +157,7 @@ def explain_rows(clf, test: pd.DataFrame, features: list[str], top: int, keep: i
 
 def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_train=4, seed=0,
                  features: list[str] | None = None, loc_powers: tuple[float, ...] = (),
-                 tier_model: bool = False, explain_top: int = 0):
+                 tier_model: bool = False, explain_top: int = 0, test_from=None):
     """Walk-forward LightGBM. For each power a in `loc_powers`, also fit a model
     whose training rows are weighted by loc**-a (normalized to the same total
     weight), giving column p_model_lw{a}: an effort-aware model that cares more
@@ -176,13 +176,17 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
     outs = []
     for t in cutoffs:
         tr_cut = [c for c in cutoffs if c + pd.Timedelta(days=horizon) <= t]
-        if len(tr_cut) < min_train:
+        if len(tr_cut) < min_train or (test_from is not None and t < test_from):
+            continue  # (test_from: only forecast these quarters; training still uses all earlier ones)
+        # Sample negatives before materialising rows (same draws as sampling a full copy, far less
+        # memory: the full training window is millions of rows at 60+ projects).
+        in_tr = data["cutoff"].isin(tr_cut).to_numpy()
+        lab = data["label"].to_numpy()
+        if lab[in_tr].sum() < 30:
             continue
-        train = data[data["cutoff"].isin(tr_cut)]
-        if train["label"].sum() < 30:
-            continue
-        keep = (train["label"] == 1) | (rng.random(len(train)) < neg_frac)
-        tr = train[keep]
+        keep = np.zeros(len(data), dtype=bool)
+        keep[in_tr] = (lab[in_tr] == 1) | (rng.random(int(in_tr.sum())) < neg_frac)
+        tr = data[keep]
         w = np.where(tr["label"] == 1, 1.0, 1.0 / neg_frac)
         test = data[data["cutoff"] == t].copy()
         for name, cols in BASELINES.items():
