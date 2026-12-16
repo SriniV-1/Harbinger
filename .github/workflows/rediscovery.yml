@@ -1,0 +1,91 @@
+name: Known-bug rediscovery
+
+# Manual start only. Fuzzes old, already-fixed versions of a project to measure whether
+# aiming libFuzzer with Harbinger's forecast (and the closed loop) rediscovers known
+# OSS-Fuzz bugs faster. One job per bug, all arms side by side on the same runner.
+# Crashes stay in private workflow artifacts; nothing is reported to any project.
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: "Seconds per trial"
+        default: "600"
+      trials:
+        description: "Trials per arm"
+        default: "3"
+      arms:
+        description: "Arms"
+        default: "none,forecast,oracle,loop"
+
+permissions:
+  contents: write
+
+jobs:
+  bug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        bug: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 libclang-rt-18-dev
+          sudo ln -sf /usr/bin/clang-18 /usr/local/bin/clang && sudo ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++
+          pip install -e .
+      - name: Fetch sources
+        run: |
+          git clone --bare https://github.com/mm2/Little-CMS .cache/repos/mm2__Little-CMS.git
+          git clone --depth=1 --filter=blob:none --sparse https://github.com/google/oss-fuzz .cache/fuzzwork/oss-fuzz
+          git -C .cache/fuzzwork/oss-fuzz sparse-checkout set projects/lcms
+      - name: Fuzz
+        run: |
+          python scripts/fuzz_rediscovery.py --recipe configs/fuzz/lcms.yaml \
+            --forecast-json configs/fuzz/rediscovery/Little-CMS.json --bug-index ${{ matrix.bug }} \
+            --seconds ${{ inputs.seconds }} --trials ${{ inputs.trials }} --arms ${{ inputs.arms }} --tag ci
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rediscovery-bug-${{ matrix.bug }}
+          path: |
+            results/fuzz/rediscovery/Little-CMS_ci.csv
+            .cache/fuzzwork/rediscovery/runs/*/*/crashes
+            .cache/fuzzwork/rediscovery/runs/*/*/loop.log
+          retention-days: 30
+
+  merge:
+    needs: bug
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: rediscovery-bug-*
+          path: parts
+      - name: Merge results and commit them
+        run: |
+          python - <<'PY'
+          import glob, pandas as pd
+          parts = [pd.read_csv(f) for f in sorted(glob.glob("parts/*/results/fuzz/rediscovery/Little-CMS_ci.csv"))]
+          if parts:
+              pd.concat(parts).to_csv("results/fuzz/rediscovery/Little-CMS_ci.csv", index=False)
+          PY
+          git clone --bare https://github.com/mm2/Little-CMS .cache/repos/mm2__Little-CMS.git
+          python scripts/fuzz_rediscovery.py --recipe configs/fuzz/lcms.yaml \
+            --forecast-json configs/fuzz/rediscovery/Little-CMS.json --tag ci --report-only \
+            --seconds ${{ inputs.seconds }} --trials ${{ inputs.trials }}
+          git config user.name "harbinger-bot"
+          git config user.email "harbinger-bot@users.noreply.github.com"
+          git add results/fuzz/rediscovery/Little-CMS_ci.*
+          git commit -m "Rediscovery results (run ${{ github.run_id }})" || echo "nothing to commit"
+          git pull --rebase && git push

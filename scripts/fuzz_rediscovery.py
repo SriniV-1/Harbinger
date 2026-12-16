@@ -23,6 +23,7 @@ public OSS-Fuzz bugs; anything else that crashes is saved privately for review.
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -90,6 +91,12 @@ def main() -> None:
     ap.add_argument("--slice", type=int, default=60, help="loop arm slice length (seconds)")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--max-bugs", type=int, default=0)
+    ap.add_argument("--report-only", action="store_true", help="rebuild the report from the CSV and exit")
+    ap.add_argument("--bug-index", type=int, default=-1, help="run only the i-th bug (for CI matrices)")
+    ap.add_argument("--forecast-json", type=Path, default=None,
+                    help="per-bug forecasts exported by --export-forecasts (used instead of --preds, e.g. in CI)")
+    ap.add_argument("--export-forecasts", type=Path, default=None,
+                    help="write each bug's walk-forward forecast (top 300 functions) to this JSON and exit")
     ap.add_argument("--since", default="2022-04-01")
     ap.add_argument("--work", type=Path, default=Path(".cache/fuzzwork/rediscovery"))
     a = ap.parse_args()
@@ -98,7 +105,8 @@ def main() -> None:
     name = r.project.split("/")[-1]
     repo = Path(".cache/repos") / (r.project.replace("/", "__") + ".git")
     harness_dir = Path(".cache/fuzzwork/oss-fuzz/projects") / r.oss_fuzz_project
-    preds = pd.read_pickle(a.preds)
+    preds = None if a.forecast_json else pd.read_pickle(a.preds)
+    exported = json.loads(a.forecast_json.read_text()) if a.forecast_json else {}
     bugs = bugs_for(r.project)
     bugs["fix_ts"] = [pd.Timestamp(subprocess.run(["git", "-C", str(repo), "show", "-s", "--format=%cI", s],
                                                   capture_output=True, text=True).stdout.strip()).tz_convert("UTC")
@@ -106,12 +114,28 @@ def main() -> None:
     bugs = bugs[bugs.fix_ts >= pd.Timestamp(a.since, tz="UTC")].sort_values("fix_ts")
     if a.max_bugs:
         bugs = bugs.head(a.max_bugs)
+    if a.export_forecasts:
+        out_json = {b.vuln_id: {"fix": b.sha, "fix_ts": str(b.fix_ts),
+                                "scores": [[n, round(p, 6)] for n, p in forecast_scores(preds, r.project, b.fix_ts)[:300]],
+                                "functions": len(forecast_scores(preds, r.project, b.fix_ts)),
+                                "bug_rank": next((i + 1 for i, (n, _) in enumerate(forecast_scores(preds, r.project, b.fix_ts))
+                                                  if n in [short_name(f) for f in b.frames]), None)}
+                    for b in bugs.itertuples()}
+        a.export_forecasts.parent.mkdir(parents=True, exist_ok=True)
+        a.export_forecasts.write_text(json.dumps(out_json, indent=1) + "\n")
+        print(f"{len(out_json)} bug forecasts -> {a.export_forecasts}")
+        return
+    if a.bug_index >= 0:
+        bugs = bugs.iloc[[a.bug_index]] if a.bug_index < len(bugs) else bugs.iloc[[]]
     out = Path("results/fuzz/rediscovery")
     out.mkdir(parents=True, exist_ok=True)
     arms_run = tuple(x for x in a.arms.split(",") if x)
     name = name + (f"_{a.tag}" if a.tag else "")
     csv_path = out / f"{name}.csv"
     done = pd.read_csv(csv_path) if csv_path.exists() else pd.DataFrame()
+    if a.report_only:
+        write_report(done, out / f"{name}.md", r.project, a)
+        return
     rows = done.to_dict("records")
 
     for b in bugs.itertuples():
@@ -136,9 +160,14 @@ def main() -> None:
             pd.DataFrame(rows).to_csv(csv_path, index=False)
             continue
         harness, oracle = best
-        scores = forecast_scores(preds, r.project, b.fix_ts)
-        ranking = [n for n, _ in scores]
-        rank_of_bug = next((i + 1 for i, n in enumerate(ranking) if n in frames), None)
+        if exported:
+            scores = [tuple(x) for x in exported[b.vuln_id]["scores"]]
+            ranking = [n for n, _ in scores] + [None] * (exported[b.vuln_id]["functions"] - len(scores))
+        else:
+            scores = forecast_scores(preds, r.project, b.fix_ts)
+            ranking = [n for n, _ in scores]
+        rank_of_bug = (exported[b.vuln_id]["bug_rank"] if exported else
+                       next((i + 1 for i, n in enumerate(ranking) if n in frames), None))
         n_seeds = sum(1 for _ in seeds.iterdir())
         # top forecast functions this harness reaches, skipping hubs most inputs already run
         # (context setup, allocators, plugin lookup): focusing on those gives libFuzzer no direction
@@ -239,6 +268,8 @@ def main() -> None:
 
 
 def write_report(df: pd.DataFrame, path: Path, project: str, a) -> None:
+    if "arm" not in df:
+        df = pd.DataFrame(columns=["arm", "found", "vuln_id"])
     ran = df[df.arm != "skipped"]
     lines = [f"# Rediscovering known bugs: {project}", "",
              f"Each known OSS-Fuzz bug is fuzzed on the version just before its fix: {a.trials} trials x "
@@ -246,7 +277,9 @@ def write_report(df: pd.DataFrame, path: Path, project: str, a) -> None:
              "(-focus_function) at the top forecast functions from before the fix (up to "
              f"{a.segments}, budget split evenly, shared corpus), skipping functions every seed input already runs; "
              "'oracle' aims at the bug's own crash frame (an upper bound). libFuzzer runs in fork mode and keeps "
-             "going after crashes, so shallow bugs in old versions do not end a trial.", ""]
+             "going after crashes, so shallow bugs in old versions do not end a trial. "
+             "'loop' is the closed loop: 60-second focused slices over the top forecast functions, each slice "
+             "given to the function where a crash is still most likely after the fuzzing evidence so far.", ""]
     if len(ran):
         g = ran.groupby("arm").agg(trials=("found", "size"), found=("found", "sum"),
                                    other=("other_crash_kinds", "sum"))
