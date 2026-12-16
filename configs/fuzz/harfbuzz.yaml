@@ -1,0 +1,21 @@
+# HarfBuzz: amalgamated library sources and the fuzz harnesses kept in harfbuzz's own tree
+# (test/fuzzing), so every historical checkout builds with the harnesses of its own version.
+project: harfbuzz/harfbuzz
+repo: https://github.com/harfbuzz/harfbuzz
+oss_fuzz_project: harfbuzz
+harness_dir: test/fuzzing
+library_sources: ["src/harfbuzz.cc", "src/hb-subset*.cc", "src/graph/*.cc", "src/hb-depend.cc"]  # core amalgamation + subset units
+include_dirs: ["src"]
+harness_includes: ["test/fuzzing", "test/api"]
+defines: []
+cflags: ["-fno-exceptions", "-fno-rtti"]
+harnesses:
+  - hb-shape-fuzzer
+  - hb-subset-fuzzer
+  - hb-draw-fuzzer
+  - hb-set-fuzzer
+  - hb-repacker-fuzzer
+  - hb-raster-fuzzer
+  - hb-vector-fuzzer
+link_flags: ["-lm"]
+seeds: ["test/fuzzing/fonts/*", "test/subset/data/fonts/*", "test/shape/data/in-house/fonts/*"]

@@ -77,7 +77,7 @@ def main() -> None:
     src = a.work / "src" / name
     src_sha = shallow_clone(r.repo, src)
     of_sha = shallow_clone(OSS_FUZZ, a.work / "oss-fuzz", sparse=f"projects/{r.oss_fuzz_project}")
-    harness_dir = a.work / "oss-fuzz" / "projects" / r.oss_fuzz_project
+    harness_dir = r.harnesses_in(src, a.work / "oss-fuzz" / "projects")
     binaries = build(r, src, harness_dir, a.work / "build" / name, jobs=a.jobs)
     if not binaries:
         raise SystemExit("build produced no harness binaries")

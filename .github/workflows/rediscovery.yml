@@ -1,7 +1,8 @@
 name: Known-bug rediscovery
 
 # Starts manually (Run workflow) or when a commit changes .github/run-requests/rediscovery.yml,
-# so a run can be requested with a push. Fuzzes old, already-fixed versions of a project to measure whether
+# so a run can be requested with a push; that file's `recipe:` picks the project.
+# Fuzzes old, already-fixed versions of a project to measure whether
 # aiming libFuzzer with Harbinger's forecast (and the closed loop) rediscovers known
 # OSS-Fuzz bugs faster. One job per bug, all arms side by side on the same runner.
 # Crashes stay in private workflow artifacts; nothing is reported to any project.
@@ -20,6 +21,9 @@ on:
       arms:
         description: "Arms"
         default: "none,forecast,oracle,loop"
+      recipe:
+        description: "Fuzz recipe (configs/fuzz/*.yaml)"
+        default: "configs/fuzz/lcms.yaml"
 
 permissions:
   contents: write
@@ -29,13 +33,46 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      bugs: ${{ steps.p.outputs.bugs }}
+      name: ${{ steps.p.outputs.name }}
+      repo: ${{ steps.p.outputs.repo }}
+      bare: ${{ steps.p.outputs.bare }}
+      ossfuzz: ${{ steps.p.outputs.ossfuzz }}
+      recipe: ${{ steps.p.outputs.recipe }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml
+      - id: p
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, yaml
+          req = yaml.safe_load(open(".github/run-requests/rediscovery.yml")) or {}
+          recipe = "${{ inputs.recipe }}" or req.get("recipe") or "configs/fuzz/lcms.yaml"
+          print("recipe=" + recipe)
+          r = yaml.safe_load(open(recipe))
+          name = r["project"].split("/")[-1]
+          n = len(json.load(open(f"configs/fuzz/rediscovery/{name}.json")))
+          print("bugs=" + json.dumps(list(range(n))))
+          print("name=" + name)
+          print("repo=" + r["repo"])
+          print("bare=" + r["project"].replace("/", "__") + ".git")
+          print("ossfuzz=" + r["oss_fuzz_project"])
+          PY
+
   bug:
+    needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
-        bug: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        bug: ${{ fromJSON(needs.plan.outputs.bugs) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -48,26 +85,26 @@ jobs:
           pip install -e .
       - name: Fetch sources
         run: |
-          git clone --bare https://github.com/mm2/Little-CMS .cache/repos/mm2__Little-CMS.git
+          git clone --bare ${{ needs.plan.outputs.repo }} .cache/repos/${{ needs.plan.outputs.bare }}
           git clone --depth=1 --filter=blob:none --sparse https://github.com/google/oss-fuzz .cache/fuzzwork/oss-fuzz
-          git -C .cache/fuzzwork/oss-fuzz sparse-checkout set projects/lcms
+          git -C .cache/fuzzwork/oss-fuzz sparse-checkout set projects/${{ needs.plan.outputs.ossfuzz }}
       - name: Fuzz
         run: |
-          python scripts/fuzz_rediscovery.py --recipe configs/fuzz/lcms.yaml \
-            --forecast-json configs/fuzz/rediscovery/Little-CMS.json --bug-index ${{ matrix.bug }} \
+          python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
+            --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --bug-index ${{ matrix.bug }} \
             --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }} --arms ${{ inputs.arms || 'none,forecast,oracle,loop' }} --tag ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: rediscovery-bug-${{ matrix.bug }}
           path: |
-            results/fuzz/rediscovery/Little-CMS_ci.csv
+            results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.csv
             .cache/fuzzwork/rediscovery/runs/*/*/crashes
             .cache/fuzzwork/rediscovery/runs/*/*/loop.log
           retention-days: 30
 
   merge:
-    needs: bug
+    needs: [plan, bug]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
@@ -84,16 +121,17 @@ jobs:
         run: |
           python - <<'PY'
           import glob, pandas as pd
-          parts = [pd.read_csv(f) for f in sorted(glob.glob("parts/*/results/fuzz/rediscovery/Little-CMS_ci.csv"))]
+          name = "${{ needs.plan.outputs.name }}"
+          parts = [pd.read_csv(f) for f in sorted(glob.glob(f"parts/**/{name}_ci.csv", recursive=True))]
           if parts:
-              pd.concat(parts).to_csv("results/fuzz/rediscovery/Little-CMS_ci.csv", index=False)
+              pd.concat(parts).to_csv(f"results/fuzz/rediscovery/{name}_ci.csv", index=False)
           PY
-          git clone --bare https://github.com/mm2/Little-CMS .cache/repos/mm2__Little-CMS.git
-          python scripts/fuzz_rediscovery.py --recipe configs/fuzz/lcms.yaml \
-            --forecast-json configs/fuzz/rediscovery/Little-CMS.json --tag ci --report-only \
+          git clone --bare ${{ needs.plan.outputs.repo }} .cache/repos/${{ needs.plan.outputs.bare }}
+          python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
+            --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --tag ci --report-only \
             --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }}
           git config user.name "harbinger-bot"
           git config user.email "harbinger-bot@users.noreply.github.com"
-          git add results/fuzz/rediscovery/Little-CMS_ci.*
+          git add results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.*
           git commit -m "Rediscovery results (run ${{ github.run_id }})" || echo "nothing to commit"
           git pull --rebase && git push

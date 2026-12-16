@@ -46,6 +46,13 @@ class Recipe:
     link_flags: list[str] = field(default_factory=list)
     seeds: list[str] = field(default_factory=list)  # globs under the source tree
     local_seeds: list[str] = field(default_factory=list)  # globs relative to this repo (hand-written seeds)
+    harness_dir: str | None = None  # harnesses kept in the project's own tree (relative to it), not in oss-fuzz
+    cflags: list[str] = field(default_factory=list)  # extra compile flags, e.g. -std=c++11
+    harness_includes: list[str] = field(default_factory=list)  # extra include dirs for harnesses only
+
+    def harnesses_in(self, src: Path, oss_fuzz_dir: Path) -> Path:
+        """Directory holding the harness sources for this checkout."""
+        return src / self.harness_dir if self.harness_dir else oss_fuzz_dir / self.oss_fuzz_project
 
     @classmethod
     def load(cls, path: Path) -> "Recipe":
@@ -55,18 +62,21 @@ class Recipe:
 def compile_commands(r: Recipe, src: Path, harness_dir: Path, build: Path, cc: str = "clang",
                      cxx: str = "clang++") -> list[list[str]]:
     """clang commands: every library source to an object, then one link per harness."""
-    inc = [f"-I{src / d}" for d in r.include_dirs] + [f"-D{d}" for d in r.defines]
+    inc = [f"-I{src / d}" for d in r.include_dirs] + [f"-D{d}" for d in r.defines] + list(r.cflags)
+    hinc = [f"-I{src / d}" for d in r.harness_includes]
     cmds, objs = [], []
     for pattern in r.library_sources:
         for c in sorted(glob.glob(str(src / pattern))):
-            o = build / "obj" / (Path(c).stem + ".o")
+            o = build / "obj" / (Path(c).name + ".o")
             comp = cxx if c.endswith((".cc", ".cpp", ".cxx")) else cc
             cmds.append([comp, *SAN_FLAGS, "-fsanitize=fuzzer-no-link", *inc, "-c", c, "-o", str(o)])
             objs.append(str(o))
     for h in r.harnesses:
         hs = next(iter(sorted(glob.glob(str(harness_dir / f"{h}.c*")))), str(harness_dir / f"{h}.c"))
         comp = cxx if hs.endswith((".cc", ".cpp", ".cxx")) else cc
-        cmds.append([comp, *SAN_FLAGS, "-fsanitize=fuzzer", *inc, hs, *objs, *r.link_flags,
+        if any(o.endswith((".cc.o", ".cpp.o")) for o in objs) or comp == cxx:
+            comp = cxx  # link C++ libraries with the C++ driver
+        cmds.append([comp, *SAN_FLAGS, "-fsanitize=fuzzer", *inc, *hinc, hs, *objs, *r.link_flags,
                      "-o", str(build / "bin" / h)])
     return cmds
 

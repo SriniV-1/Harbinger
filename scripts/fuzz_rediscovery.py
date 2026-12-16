@@ -144,7 +144,7 @@ def main() -> None:
         parent = subprocess.run(["git", "-C", str(repo), "rev-parse", f"{b.sha}^"], capture_output=True,
                                 text=True).stdout.strip()
         src = worktree(repo, parent, a.work / "src" / parent[:12])
-        bins = build(r, src, harness_dir, a.work / "build" / parent[:12], jobs=a.jobs)
+        bins = build(r, src, r.harnesses_in(src, harness_dir.parent), a.work / "build" / parent[:12], jobs=a.jobs)
         seeds = collect_seeds(r, src, a.work / "seeds" / parent[:12])
         frames = [short_name(f) for f in b.frames]
         best = None
