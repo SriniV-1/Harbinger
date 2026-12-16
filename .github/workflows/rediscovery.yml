@@ -20,7 +20,7 @@ on:
         default: "3"
       arms:
         description: "Arms"
-        default: "none,forecast,oracle,loop"
+        default: ""
       recipe:
         description: "Fuzz recipe (configs/fuzz/*.yaml)"
         default: "configs/fuzz/lcms.yaml"
@@ -42,6 +42,7 @@ jobs:
       bare: ${{ steps.p.outputs.bare }}
       ossfuzz: ${{ steps.p.outputs.ossfuzz }}
       recipe: ${{ steps.p.outputs.recipe }}
+      arms: ${{ steps.p.outputs.arms }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,6 +56,7 @@ jobs:
           req = yaml.safe_load(open(".github/run-requests/rediscovery.yml")) or {}
           recipe = "${{ inputs.recipe }}" or req.get("recipe") or "configs/fuzz/lcms.yaml"
           print("recipe=" + recipe)
+          print("arms=" + str(req.get("arms") or "none,forecast,oracle,loop"))
           r = yaml.safe_load(open(recipe))
           name = r["project"].split("/")[-1]
           n = len(json.load(open(f"configs/fuzz/rediscovery/{name}.json")))
@@ -92,7 +94,7 @@ jobs:
         run: |
           python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
             --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --bug-index ${{ matrix.bug }} \
-            --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }} --arms ${{ inputs.arms || 'none,forecast,oracle,loop' }} --tag ci
+            --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }} --arms ${{ inputs.arms || needs.plan.outputs.arms }} --tag ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:

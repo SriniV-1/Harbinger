@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 ARMS = {"none": "Blind testing", "forecast": "Harbinger's top picks", "loop": "Harbinger loop",
+        "loop_static": "Loop without learning (ablation)", "loop_random": "Loop without the forecast (ablation)",
         "oracle": "Perfect aim (knows the answer)"}
 
 

@@ -24,10 +24,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import zlib
 import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -35,7 +37,8 @@ from harbinger.fuzz.rig import Recipe, build, collect_seeds, focus_probe, run_on
 from harbinger.code.graph import short_name  # noqa: E402
 from harbinger.fuzz.loop import Arm, run_loop  # noqa: E402
 
-ARMS = ("none", "forecast", "oracle", "loop")
+ARMS = ("none", "forecast", "oracle", "loop", "loop_static", "loop_random")
+LOOPS = ("loop", "loop_static", "loop_random")
 
 
 def worktree(repo: Path, sha: str, dest: Path) -> Path:
@@ -96,7 +99,7 @@ def main() -> None:
     ap.add_argument("--forecast-json", type=Path, default=None,
                     help="per-bug forecasts exported by --export-forecasts (used instead of --preds, e.g. in CI)")
     ap.add_argument("--export-forecasts", type=Path, default=None,
-                    help="write each bug's walk-forward forecast (top 300 functions) to this JSON and exit")
+                    help="write each bug's walk-forward forecast (every function, best first) to this JSON and exit")
     ap.add_argument("--since", default="2022-04-01")
     ap.add_argument("--work", type=Path, default=Path(".cache/fuzzwork/rediscovery"))
     a = ap.parse_args()
@@ -116,13 +119,13 @@ def main() -> None:
         bugs = bugs.head(a.max_bugs)
     if a.export_forecasts:
         out_json = {b.vuln_id: {"fix": b.sha, "fix_ts": str(b.fix_ts),
-                                "scores": [[n, round(p, 6)] for n, p in forecast_scores(preds, r.project, b.fix_ts)[:300]],
+                                "scores": [[n, round(p, 6)] for n, p in forecast_scores(preds, r.project, b.fix_ts)],
                                 "functions": len(forecast_scores(preds, r.project, b.fix_ts)),
                                 "bug_rank": next((i + 1 for i, (n, _) in enumerate(forecast_scores(preds, r.project, b.fix_ts))
                                                   if n in [short_name(f) for f in b.frames]), None)}
                     for b in bugs.itertuples()}
         a.export_forecasts.parent.mkdir(parents=True, exist_ok=True)
-        a.export_forecasts.write_text(json.dumps(out_json, indent=1) + "\n")
+        a.export_forecasts.write_text(json.dumps(out_json, separators=(",", ":")) + "\n")
         print(f"{len(out_json)} bug forecasts -> {a.export_forecasts}")
         return
     if a.bug_index >= 0:
@@ -178,26 +181,39 @@ def main() -> None:
                 forecast_foci.append(n)
             if len(forecast_foci) == a.segments:
                 break
-        loop_arms = []
-        if "loop" in arms_run:  # every top forecast function the harness resolves, reached or not
-            for n, pr in scores[:a.loop_top]:
+        def candidates(pool):  # functions the harness resolves, reached or not, minus hubs
+            out = []
+            for n, pr in pool:
                 touched = focus_probe(harness, seeds, n)
                 if touched >= 0 and touched <= a.hub_frac * n_seeds:
-                    loop_arms.append((n, pr, touched / max(n_seeds, 1)))
+                    out.append((n, pr, touched / max(n_seeds, 1)))
+            return out
+
+        loop_sets = {}
+        if {"loop", "loop_static"} & set(arms_run):
+            loop_sets["loop"] = loop_sets["loop_static"] = candidates(scores[:a.loop_top])
+        if "loop_random" in arms_run:
+            # ablation: same machinery, but the candidates are a random draw from the whole project
+            # (fixed per bug) and every candidate gets the same prior, so the forecast plays no part
+            rng = np.random.default_rng(zlib.crc32(b.vuln_id.encode()))
+            pool = [scores[i] for i in rng.permutation(len(scores))[: 3 * a.loop_top]]
+            cand = candidates(pool)[: len(loop_sets.get("loop", [])) or a.loop_top]
+            flat = float(np.mean([p for _, p, _ in loop_sets.get("loop", cand)])) if cand else 0.01
+            loop_sets["loop_random"] = [(n, flat, rc) for n, _, rc in cand]
         jobs = []
         for arm in arms_run:
             foci = {"none": [None], "forecast": forecast_foci, "oracle": [oracle],
-                    "loop": [n for n, _, _ in loop_arms]}[arm]
+                    **{k: [n for n, _, _ in v] for k, v in loop_sets.items()}}[arm]
             if not foci:
                 continue
             for t in range(a.trials):
                 jobs.append((arm, t, foci))
         from concurrent.futures import ThreadPoolExecutor
 
-        def go_loop(t):
-            rd = a.work / "runs" / b.vuln_id / (f"loop_{a.tag}_{t}" if a.tag else f"loop_{t}")
+        def go_loop(t, variant="loop"):
+            rd = a.work / "runs" / b.vuln_id / (f"{variant}_{a.tag}_{t}" if a.tag else f"{variant}_{t}")
             st = {"offset": 0.0, "found_at": None, "crashes": [], "cov": None}
-            arms = [Arm(n, pr, reach=rc) for n, pr, rc in loop_arms]
+            arms = [Arm(n, pr, reach=rc) for n, pr, rc in loop_sets[variant]]
 
             def fuzz(arm, sec):
                 rec = run_one(harness, arm.name, int(sec), rd, seeds, None, keep_going=True)
@@ -223,11 +239,11 @@ def main() -> None:
 
             rd.mkdir(parents=True, exist_ok=True)
             alloc, events = run_loop(arms, a.seconds, a.slice, fuzz, reach_of, attribute, seed=t,
-                                     log=rd / "loop.log")
+                                     log=rd / "loop.log", learn=variant != "loop_static")
             order = [e["arm"] for e in events]
             kinds = sorted({" <- ".join(c.frames[:2]) for c in st["crashes"] if not matches(c, frames)})
             bug_arm = next((x for x in arms if x.name in frames), None)
-            return {**base, "arm": "loop", "trial": t, "harness": harness.name,
+            return {**base, "arm": variant, "trial": t, "harness": harness.name,
                     "focus": " | ".join(dict.fromkeys(order)), "bug_rank_in_forecast": rank_of_bug,
                     "forecast_size": len(ranking), "found": st["found_at"] is not None,
                     "time_to_find": st["found_at"], "seconds": round(st["offset"], 1), "cov": st["cov"],
@@ -240,8 +256,8 @@ def main() -> None:
 
         def go(j):
             arm, t, foci = j
-            if arm == "loop":
-                return go_loop(t)
+            if arm in LOOPS:
+                return go_loop(t, arm)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             seg = a.seconds // len(foci)
             found_at, crashes, cov, offset = None, [], None, 0.0

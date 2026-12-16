@@ -63,10 +63,12 @@ def posterior(prior: float, exposure: float, a: float, b: float) -> float:
 class Allocator:
     """Thompson-sampling allocator over arms. Deterministic for a given seed."""
 
-    def __init__(self, arms: list[Arm], a: float = 1.0, b: float = 1500.0, seed: int = 0):
+    def __init__(self, arms: list[Arm], a: float = 1.0, b: float = 1500.0, seed: int = 0, learn: bool = True):
+        """learn=False is the no-sensor ablation: fuzzing time never lowers a function's posterior,
+        so slices follow the prior (and measured reach) alone."""
         if not arms:
             raise ValueError("no arms")
-        self.arms, self.a, self.b = arms, a, b
+        self.arms, self.a, self.b, self.learn = arms, a, b, learn
         self.rng = np.random.default_rng(seed)
 
     def q(self, arm: Arm) -> float:
@@ -89,7 +91,8 @@ class Allocator:
     def update(self, arm: Arm, seconds: float, reach: float, found: bool) -> None:
         """Record one slice. Exposure uses the mean of reach before and after the slice."""
         before = arm.reach if arm.slices else reach
-        arm.exposure += seconds * (before + reach) / 2.0
+        if self.learn:
+            arm.exposure += seconds * (before + reach) / 2.0
         arm.reach, arm.seconds, arm.slices = reach, arm.seconds + seconds, arm.slices + 1
         arm.found = arm.found or found
         arm.history.append({"seconds": seconds, "reach": reach, "found": found, "q": self.q(arm)})
@@ -102,14 +105,15 @@ class Allocator:
 def run_loop(arms: list[Arm], budget: float, slice_seconds: float,
              fuzz: Callable[[Arm, float], dict], reach_of: Callable[[Arm], float],
              attribute: Callable[[dict, list[Arm]], list[Arm]], seed: int = 0,
-             a: float = 1.0, b: float = 1500.0, log: Path | None = None) -> tuple[Allocator, list[dict]]:
+             a: float = 1.0, b: float = 1500.0, log: Path | None = None,
+             learn: bool = True) -> tuple[Allocator, list[dict]]:
     """Spend `budget` seconds in slices chosen by the allocator.
 
     fuzz(arm, seconds) runs one focused slice and returns a record with 'seconds' and 'crashes';
     reach_of(arm) measures the share of the corpus that executes the arm's function;
     attribute(record, arms) names the arms whose function a crash from that slice implicates.
     """
-    alloc = Allocator(arms, a=a, b=b, seed=seed)
+    alloc = Allocator(arms, a=a, b=b, seed=seed, learn=learn)
     for arm in arms:
         if arm.reach == 0.0:
             arm.reach = reach_of(arm)

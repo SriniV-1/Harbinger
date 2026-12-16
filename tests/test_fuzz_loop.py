@@ -54,3 +54,12 @@ def test_deterministic_for_seed():
         al = Allocator(arms, seed=seed)
         return [al.choose(60).name for _ in range(50)]
     assert picks(7) == picks(7)
+
+
+def test_no_sensor_ablation_keeps_prior():
+    arms = [Arm("a", 0.05, reach=0.5), Arm("b", 0.04, reach=0.5)]
+    alloc = Allocator(arms, seed=0, learn=False)
+    alloc.update(arms[0], 5000, 0.5, False)
+    assert arms[0].exposure == 0 and alloc.q(arms[0]) == pytest.approx(0.05)
+    picks = [alloc.choose(60).name for _ in range(200)]
+    assert picks.count("a") > picks.count("b")  # still chasing the prior after 5000 s of silence
