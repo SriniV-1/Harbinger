@@ -1,0 +1,4 @@
+# Changing this file on main starts .github/workflows/rediscovery.yml (defaults: 600 s x 3 trials, four arms).
+# Bump `request` to start another run.
+request: 1
+reason: first full run, 16 Little-CMS bugs, arms none/forecast/oracle/loop

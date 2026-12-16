@@ -1,10 +1,14 @@
 name: Known-bug rediscovery
 
-# Manual start only. Fuzzes old, already-fixed versions of a project to measure whether
+# Starts manually (Run workflow) or when a commit changes .github/run-requests/rediscovery.yml,
+# so a run can be requested with a push. Fuzzes old, already-fixed versions of a project to measure whether
 # aiming libFuzzer with Harbinger's forecast (and the closed loop) rediscovers known
 # OSS-Fuzz bugs faster. One job per bug, all arms side by side on the same runner.
 # Crashes stay in private workflow artifacts; nothing is reported to any project.
 on:
+  push:
+    branches: [main]
+    paths: [".github/run-requests/rediscovery.yml"]
   workflow_dispatch:
     inputs:
       seconds:
@@ -19,6 +23,10 @@ on:
 
 permissions:
   contents: write
+
+concurrency:
+  group: rediscovery
+  cancel-in-progress: false
 
 jobs:
   bug:
@@ -47,7 +55,7 @@ jobs:
         run: |
           python scripts/fuzz_rediscovery.py --recipe configs/fuzz/lcms.yaml \
             --forecast-json configs/fuzz/rediscovery/Little-CMS.json --bug-index ${{ matrix.bug }} \
-            --seconds ${{ inputs.seconds }} --trials ${{ inputs.trials }} --arms ${{ inputs.arms }} --tag ci
+            --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }} --arms ${{ inputs.arms || 'none,forecast,oracle,loop' }} --tag ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -83,7 +91,7 @@ jobs:
           git clone --bare https://github.com/mm2/Little-CMS .cache/repos/mm2__Little-CMS.git
           python scripts/fuzz_rediscovery.py --recipe configs/fuzz/lcms.yaml \
             --forecast-json configs/fuzz/rediscovery/Little-CMS.json --tag ci --report-only \
-            --seconds ${{ inputs.seconds }} --trials ${{ inputs.trials }}
+            --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }}
           git config user.name "harbinger-bot"
           git config user.email "harbinger-bot@users.noreply.github.com"
           git add results/fuzz/rediscovery/Little-CMS_ci.*
