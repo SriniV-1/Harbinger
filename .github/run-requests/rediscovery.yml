@@ -1,5 +1,6 @@
-# Changing this file on main starts .github/workflows/rediscovery.yml (defaults: 600 s x 3 trials, four arms).
-# Bump `request` to start another run; `recipe` picks the project.
-request: 2
+# Changing this file on main starts .github/workflows/rediscovery.yml (defaults: 600 s x 3 trials).
+# Bump `request` to start another run; `recipe` picks the project, `arms` the approaches.
+request: 3
 recipe: configs/fuzz/harfbuzz.yaml
-reason: second project, 22 HarfBuzz bugs since 2022-04 (harnesses from harfbuzz's own tree)
+arms: none,forecast,oracle,loop
+reason: HarfBuzz again after the C++ symbol and crashing-seed fixes (run 2 skipped all 22 bugs)

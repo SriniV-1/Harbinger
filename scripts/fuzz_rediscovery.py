@@ -52,7 +52,10 @@ def worktree(repo: Path, sha: str, dest: Path) -> Path:
 def bugs_for(project: str, one_per_version: bool = True) -> pd.DataFrame:
     a = pd.read_pickle("results/labels/agreement.pkl")
     a = a[a.project == project].copy()
-    a["frames"] = a.frames.map(lambda f: [x for x in f if not x.endswith((".c", ".cc", ".cpp"))][:3])
+    # Drop file names and C++ frames too generic to aim at (conversion operators like
+    # 'operator unsigned short' run everywhere; 'Foo>' is a truncated template name).
+    a["frames"] = a.frames.map(lambda f: [x for x in f if not x.endswith((".c", ".cc", ".cpp", ">"))
+                                          and not x.startswith("operator")][:3])
     a = a[a.frames.map(len) > 0]
     return a.drop_duplicates("sha") if one_per_version else a
 

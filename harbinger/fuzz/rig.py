@@ -8,6 +8,7 @@ for a human to review.
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
 import re
 import shlex
@@ -98,6 +99,75 @@ def build(r: Recipe, src: Path, harness_dir: Path, out: Path, jobs: int = 4) -> 
     return [p for p in (out / "bin").iterdir() if os.access(p, os.X_OK)]
 
 
+_SYMS: dict[str, dict[str, list[str]]] = {}
+_CHOICE: dict[tuple[str, str], str] = {}
+MAX_OVERLOADS = 8
+
+
+def base_name(demangled: str) -> str:
+    """Unqualified name of a demangled C++ symbol: 'ns::T<a::b>::f<int>(x) const' -> 'f'.
+    Plain C names come back unchanged."""
+    depth, cut = 0, len(demangled)
+    for i, ch in enumerate(demangled):  # drop the parameter list (first '(' outside template args)
+        if ch == "<":
+            depth += 1
+        elif ch == ">":
+            depth -= 1
+        elif ch == "(" and depth == 0 and not demangled.startswith("operator()", max(0, i - 8)):
+            cut = i
+            break
+    head, parts, depth, cur = demangled[:cut], [], 0, ""
+    i = 0
+    while i < len(head):  # split on '::' outside template args, dropping the args themselves
+        ch = head[i]
+        if ch == "<":
+            depth += 1
+        elif ch == ">":
+            depth -= 1
+        elif depth == 0 and head.startswith("::", i):
+            parts.append(cur)
+            cur, i = "", i + 2
+            continue
+        elif depth == 0:
+            cur += ch
+        i += 1
+    parts.append(cur)
+    return parts[-1].strip()
+
+
+def symbol_index(binary: Path) -> dict[str, list[str]]:
+    """Unqualified name -> full demangled names of the functions defined in a binary.
+    libFuzzer's -focus_function needs the full demangled name for C++ (with parameters);
+    for C the bare name is already the full name."""
+    key = str(Path(binary).resolve())
+    if key not in _SYMS:
+        out = subprocess.run(["nm", "-C", "--defined-only", key], capture_output=True, text=True,
+                             errors="replace").stdout
+        idx: dict[str, list[str]] = {}
+        for line in out.splitlines():
+            parts = line.split(" ", 2)
+            if len(parts) == 3 and parts[1] in "TtWw":
+                idx.setdefault(base_name(parts[2]), []).append(parts[2])
+        _SYMS[key] = idx
+    return _SYMS[key]
+
+
+def focus_candidates(binary: Path, name: str) -> list[str]:
+    """Full names libFuzzer accepts for `name` (a bare or qualified function name)."""
+    if "(" in name:
+        return [name]
+    cands = symbol_index(binary).get(base_name(name), [])
+    if "::" in name:  # qualified: keep the overloads in that scope
+        scoped = [c for c in cands if c.split("(")[0].replace(" ", "").endswith(name.replace(" ", ""))]
+        cands = scoped or cands
+    return (cands or [name])[:MAX_OVERLOADS]
+
+
+def resolve_focus(binary: Path, name: str) -> str:
+    """The full name chosen for `name` in this binary (by focus_probe when it ran), else the first candidate."""
+    return _CHOICE.get((str(Path(binary).resolve()), name)) or focus_candidates(binary, name)[0]
+
+
 def fuzz_command(binary: Path, corpus: Path, artifacts: Path, seconds: int, focus: str | None,
                  dictionary: Path | None = None, keep_going: bool = False) -> list[str]:
     """keep_going: fork mode that records each crash and carries on, so a shallow bug that
@@ -107,7 +177,7 @@ def fuzz_command(binary: Path, corpus: Path, artifacts: Path, seconds: int, focu
     if keep_going:
         cmd += ["-fork=1", "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1"]
     if focus:
-        cmd.append(f"-focus_function={focus}")
+        cmd.append(f"-focus_function={resolve_focus(binary, focus)}")
     if dictionary and dictionary.exists():
         cmd.append(f"-dict={dictionary}")
     return cmd
@@ -134,20 +204,58 @@ def collect_seeds(r: Recipe, src: Path, dest: Path) -> Path:
 _TOUCH = re.compile(r"INFO: (\d+)/(\d+) inputs touch the focus function")
 
 
-def focus_probe(binary: Path, seeds: Path, focus: str, timeout: int = 120, scratch: Path | None = None) -> int:
+_BAD_SEEDS: dict[str, set[str]] = {}
+_UNIT = re.compile(r"Test unit written to \S*crash-([0-9a-f]{40})")
+
+
+def _probe_dir(seeds: Path, scratch: Path) -> Path:
+    """`seeds`, minus inputs known to crash this build (as symlinks in a scratch dir)."""
+    bad = _BAD_SEEDS.get(str(seeds.resolve()))
+    if not bad:
+        return seeds
+    d = scratch / ("seeds_ok_" + hashlib.sha1(",".join(sorted(bad)).encode()).hexdigest()[:10])
+    if not d.exists():
+        d.mkdir(parents=True)
+        for f in seeds.iterdir():
+            if hashlib.sha1(f.read_bytes()).hexdigest() not in bad:
+                (d / f.name).symlink_to(f.resolve())
+    return d
+
+
+def focus_probe(binary: Path, seeds: Path, focus: str, timeout: int = 120, scratch: Path | None = None,
+                retries: int = 12) -> int:
     """How many seed inputs execute `focus` in this harness (-1 if the name did not resolve).
-    Runs in a scratch directory: harnesses write temp files to the cwd, and a seed that
-    crashes leaves its artifact there rather than in the repository."""
+    C++ names are matched to the binary's full demangled symbols; with several overloads the
+    one most seeds execute is kept for later runs. A seed that crashes the (old, buggy) build
+    would end the pass before the count, so it is set aside and the pass retried. Runs in a
+    scratch directory: harnesses write temp files to the cwd, and a crashing seed leaves its
+    artifact there rather than in the repository."""
     scratch = (scratch or Path(".cache/fuzzwork/probe")).resolve()
     scratch.mkdir(parents=True, exist_ok=True)
-    p = subprocess.run([str(binary.resolve()), str(seeds.resolve()), "-runs=0", f"-focus_function={focus}",
-                        f"-artifact_prefix={scratch}/"], cwd=scratch,
-                       capture_output=True, text=True, errors="replace", timeout=timeout, env=_env())
-    log = p.stdout + p.stderr
-    if not focus_was_set(log):
-        return -1
-    m = _TOUCH.search(log)
-    return int(m.group(1)) if m else 0
+    key = str(seeds.resolve())
+    best, best_name = -1, None
+    for cand in focus_candidates(binary, focus):
+        for _ in range(retries):
+            p = subprocess.run([str(binary.resolve()), str(_probe_dir(seeds, scratch).resolve()), "-runs=0",
+                                f"-focus_function={cand}", f"-artifact_prefix={scratch}/"], cwd=scratch,
+                               capture_output=True, text=True, errors="replace", timeout=timeout, env=_env())
+            log = p.stdout + p.stderr
+            if not focus_was_set(log):
+                break
+            m = _TOUCH.search(log)
+            if m:
+                n = int(m.group(1))
+                if n > best:
+                    best, best_name = n, cand
+                break
+            u = _UNIT.search(log)
+            if not u or u.group(1) in _BAD_SEEDS.get(key, set()):
+                best, best_name = max(best, 0), best_name or cand
+                break
+            _BAD_SEEDS.setdefault(key, set()).add(u.group(1))
+    if best_name is not None:
+        _CHOICE[(str(Path(binary).resolve()), focus)] = best_name
+    return best
 
 
 def pair_targets(binaries: list[Path], seeds: Path, targets: list[str], per_target: int = 2) -> list[tuple[Path, str, int]]:

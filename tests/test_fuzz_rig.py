@@ -55,3 +55,12 @@ def test_final_stat_and_seeds(tmp_path):
 def test_lcms_recipe_has_seeds():
     r = Recipe.load(Path("configs/fuzz/lcms.yaml"))
     assert r.seeds and len(r.harnesses) == 15
+
+
+def test_base_name_handles_cpp_symbols():
+    from harbinger.fuzz.rig import base_name
+    assert base_name("foo") == "foo"
+    assert base_name("hb_buffer_t::sort(unsigned int, unsigned int, int (*)(hb_glyph_info_t const*))") == "sort"
+    assert base_name("OT::OffsetTo<OT::Coverage, OT::IntType<unsigned short, 2u>, true>::sanitize<>(hb_sanitize_context_t*) const") == "sanitize"
+    assert base_name("OT::TupleVariationHeader::calculate_scalar(int const*) const") == "calculate_scalar"
+    assert base_name("OT::IntType<unsigned short, 2u>::operator unsigned short() const") == "operator unsigned short"
