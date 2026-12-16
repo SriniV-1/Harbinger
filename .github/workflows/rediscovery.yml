@@ -68,7 +68,7 @@ jobs:
 
   merge:
     needs: bug
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
