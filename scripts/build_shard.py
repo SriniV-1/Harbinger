@@ -28,6 +28,8 @@ from harbinger.code.ossfuzz import OSS_FUZZ_URL  # noqa: E402
 from harbinger.code.parse import language_for  # noqa: E402
 from harbinger.data.git_history import clone_or_update, is_source_file  # noqa: E402
 from harbinger.pipeline import load_config, load_fix_table, quarterly_cutoffs, repo_slug  # noqa: E402
+from harbinger.labels.root_cause import crash_index  # noqa: E402
+from scripts.run_crash_backtest import crash_events, crash_labels  # noqa: E402
 from scripts.run_function_backtest import project_dataset  # noqa: E402
 
 
@@ -59,6 +61,8 @@ def main():
     oss_repo = clone_or_update(OSS_FUZZ_URL, cache / "repos")
     oss_cache = BlobCache(cache / "functions" / f"{oss_repo.name}.pkl")
     oss_index: dict = {}
+    osv_zip = cache / "osv" / "OSS-Fuzz.zip"
+    crashes = crash_index(osv_zip) if osv_zip.exists() else {}
     urls = cfg["projects"][args.shard:: args.of]
     if args.limit:
         urls = urls[: args.limit]
@@ -80,6 +84,9 @@ def main():
                 graphs: dict = {}
                 d = project_dataset(url, fix_table, cache, cutoffs, cfg["horizon_days"],
                                     oss_repo, oss_cache, oss_index, graphs)
+                if crashes and len(d):  # crash-site labels need the clone's commit dates: add them here
+                    ev = crash_events(url, fix_table, crashes, cache)
+                    d["crash_label"] = crash_labels(d, ev, cfg["horizon_days"])
                 (out / f"{slot}.pkl").write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
                 (out / f"{slot}.graph.pkl").write_bytes(pickle.dumps(graphs, protocol=pickle.HIGHEST_PROTOCOL))
                 row.update(status="ok", rows=len(d), positives=int(d["label"].sum()) if len(d) else 0)
