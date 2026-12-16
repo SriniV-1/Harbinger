@@ -1,7 +1,7 @@
 # Changing this file on main starts .github/workflows/scale-build.yml: builds function datasets
 # for `config`'s projects, `shards` jobs in parallel. Bump `request` to rerun. Quote `reason`.
-request: 4
-config: configs/lang_java.yaml
+request: 5
+config: configs/lang_javascript.yaml
 shards: 13
 limit: 0
-reason: "language benchmark: java, 25 most-fixed repos"
+reason: "language benchmark: javascript, 25 most-fixed repos"
