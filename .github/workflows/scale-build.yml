@@ -4,8 +4,15 @@
 name: scale-build
 
 on:
+  # also starts when a commit changes .github/run-requests/scale-build.yml (config, shards, limit)
+  push:
+    branches: [main]
+    paths: [".github/run-requests/scale-build.yml"]
   workflow_dispatch:
     inputs:
+      config:
+        description: "Project list (configs/*.yaml)"
+        default: "configs/projects_scale.yaml"
       shards:
         description: "Number of shards (parallel jobs)"
         default: "40"
@@ -21,9 +28,23 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.m.outputs.matrix }}
+      shards: ${{ steps.m.outputs.shards }}
+      limit: ${{ steps.m.outputs.limit }}
+      config: ${{ steps.m.outputs.config }}
     steps:
+      - uses: actions/checkout@v4
       - id: m
-        run: echo "matrix=$(python3 -c "import json;print(json.dumps(list(range(int('${{ inputs.shards }}')))))")" >> "$GITHUB_OUTPUT"
+        run: |
+          pip install pyyaml
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, yaml
+          req = yaml.safe_load(open(".github/run-requests/scale-build.yml")) or {}
+          shards = int("${{ inputs.shards }}" or req.get("shards") or 20)
+          print("shards=" + str(shards))
+          print("limit=" + str("${{ inputs.limit }}" or req.get("limit") or 0))
+          print("config=" + ("${{ inputs.config }}" or req.get("config") or "configs/projects_scale.yaml"))
+          print("matrix=" + json.dumps(list(range(shards))))
+          PY
 
   shard:
     needs: plan
@@ -42,8 +63,9 @@ jobs:
       - run: pip install -e .
       - name: Build shard
         run: >
-          python scripts/build_shard.py --shard ${{ matrix.shard }} --of ${{ inputs.shards }}
-          --limit ${{ inputs.limit }} --out shards
+          python scripts/build_shard.py --config ${{ needs.plan.outputs.config }}
+          --shard ${{ matrix.shard }} --of ${{ needs.plan.outputs.shards }}
+          --limit ${{ needs.plan.outputs.limit }} --out shards
       - uses: actions/upload-artifact@v4
         with:
           name: shard-${{ matrix.shard }}
