@@ -214,15 +214,18 @@ def main() -> None:
         # top forecast functions this harness reaches, skipping hubs most inputs already run
         # (context setup, allocators, plugin lookup): focusing on those gives libFuzzer no direction
         forecast_foci = []
-        for n in ranking[:a.top]:
+        for n in dict.fromkeys(x for x in ranking[:a.top] if x):  # same short name = same focus target
             touched = focus_probe(harness, seeds, n)
             if 0 < touched <= a.hub_frac * n_seeds:
                 forecast_foci.append(n)
             if len(forecast_foci) == a.segments:
                 break
         def candidates(pool):  # functions the harness resolves, reached or not, minus hubs
-            out = []
-            for n, pr in pool:
+            out, seen = [], set()
+            for n, pr in pool:  # first (highest) score per name: overloads share one focus target
+                if n in seen:
+                    continue
+                seen.add(n)
                 touched = focus_probe(harness, seeds, n)
                 if touched >= 0 and touched <= a.hub_frac * n_seeds:
                     out.append((n, pr, touched / max(n_seeds, 1)))
