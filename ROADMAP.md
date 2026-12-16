@@ -83,10 +83,13 @@ Never report a bug or publish a vulnerability without Srini's explicit go-ahead.
 ## H4: scale
 
 - [x] Project list from OSV (`scripts/make_project_list.py`): OSS-Fuzz alone has only 82 GitHub repos with >=10 fix commits, so the GIT (CVE) feed is added: 1,442 repos with >=10 fixes. Shard builder (`scripts/build_shard.py`) keeps repos that are >=50% C/C++ by file tree, deletes clones after use; manual sharded workflow `scale-build.yml`. Smoke test: ffmpeg 596k function-forecasts in 166 s
-- [ ] Run scale-build in Actions (needs Srini: minutes budget / public repo decision), then combine shards and backtest at scale
+- [x] Repo public (Dec 16, after a history cleanup so committed results name only OSV-listed crashes); scale-build now starts from `.github/run-requests/scale-build.yml`
+- [x] 63-project C/C++ benchmark (6.6M function-forecasts): crash model top 1% catches 25.3% of 888 future crash sites vs 12.5% for fix-history-then-size
+- [ ] All 356 OSS-Fuzz repos with an OSV fix, on any host (`configs/projects_ossfuzz_all.yaml`): building on Actions, 40 shards; then re-run crash backtest and coverage study
+- [ ] Languages: Python, Go, Rust, Java, JavaScript/TypeScript (`harbinger/code/parse_multi.py`, labels from package-advisory commit links), 25 most-fixed repos each (`configs/lang_*.yaml`), building on Actions; then `scripts/language_league.py` for the per-language league table
 - [x] Incremental caches: commit logs stored with their HEAD and extended with `old..HEAD` (full re-read if history was rewritten); parsed functions cached per blob id; both live under `.cache/`, which the weekly Action restores. fluent-bit log: 0.70 s full, 0.03 s cached
 - [x] C++ engine (`engine/engine.cpp`, pybind11 + tree-sitter C API, `engine/build.sh` fetches grammar sources): output identical to the Python parser on 300 sampled real files (0 mismatches). Benchmark, radare2 snapshot (1,897 files, 30.5 MB): Python 8.1 s, engine 6.1 s serial, 2.6 s with 4 threads (engine releases the GIL while parsing). Honest note: after earlier Python optimizations, tree-sitter parsing itself is ~75% of the time, so the engine's gain is modest; real speedups come from the per-blob cache
-- [ ] Consider making the repo public for free unlimited Actions minutes (Srini decides)
+- [x] Repo made public for free Actions minutes (Srini, Dec 16)
 
 ## Moats (things a prompt cannot reproduce)
 
