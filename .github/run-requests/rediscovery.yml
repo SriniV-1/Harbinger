@@ -1,7 +1,9 @@
 # Changing this file on main starts .github/workflows/rediscovery.yml (defaults: 600 s x 3 trials).
-# Bump `request` to start another run; `recipe` picks the project, `arms` the approaches.
+# Bump `request` to start another run; `recipe` picks the project, `arms` the approaches,
+# `bugs` (optional) the bug indices to redo, `seconds`/`trials` the budget.
 # Quote `reason` (it is free text and may contain colons).
-request: 5
+request: 6
 recipe: configs/fuzz/harfbuzz.yaml
 arms: none,forecast,oracle,loop
-reason: "HarfBuzz rerun (request 4 failed to parse this file because of an unquoted colon)"
+bugs: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+reason: "HarfBuzz bugs 3-21 failed to link in request 5 (unit-test main() in src/graph); fixed with exclude_sources"

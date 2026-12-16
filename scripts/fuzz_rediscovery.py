@@ -196,7 +196,8 @@ def main() -> None:
         base = {"vuln_id": b.vuln_id, "fix": b.sha[:12], "fix_date": str(b.fix_ts.date()), "crash": b.crash_type,
                 "frames": " <- ".join(frames), "harnesses_built": len(bins)}
         if best is None:
-            rows.append({**base, "arm": "skipped", "note": "no harness's seeds reach the crash state"})
+            why = "no harness built" if not bins else "no harness's seeds reach the crash state"
+            rows.append({**base, "arm": "skipped", "note": why})
             pd.DataFrame(rows).to_csv(csv_path, index=False)
             continue
         harness, oracle = best
@@ -363,7 +364,8 @@ def write_report(df: pd.DataFrame, path: Path, project: str, a) -> None:
                          f" bug frame {rank_s} in forecast. Found: {per}")
     sk = df[df.arm == "skipped"]
     if len(sk):
-        lines += ["", "Skipped (no harness's seeds reach the crash state): " + ", ".join(sk.vuln_id)]
+        for why, g in sk.groupby(sk["note"].fillna("no harness's seeds reach the crash state")):
+            lines += ["", f"Skipped ({why}): " + ", ".join(g.vuln_id)]
     path.write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
 
