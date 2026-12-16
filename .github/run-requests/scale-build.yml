@@ -1,7 +1,7 @@
 # Changing this file on main starts .github/workflows/scale-build.yml: builds function datasets
 # for `config`'s projects, `shards` jobs in parallel. Bump `request` to rerun. Quote `reason`.
-request: 5
-config: configs/lang_javascript.yaml
-shards: 13
+request: 6
+config: configs/projects_ossfuzz_all.yaml
+shards: 40
 limit: 0
-reason: "language benchmark: javascript, 25 most-fixed repos"
+reason: "C/C++ benchmark: every OSS-Fuzz project with a fix in OSV (356 repos, any host)"
