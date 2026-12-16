@@ -67,6 +67,31 @@ def matches(crash, frames: list[str]) -> bool:
     return bool(set(got) & set(frames)) and (got[0] in frames or frames[0] in got)
 
 
+def crash_log(timed: list) -> str:
+    """Every distinct crash of a run as JSON [[seconds, kind, [top 3 frames]], ...], first sighting
+    only. Lets the analysis credit a run with *any* known bug it rediscovers, not just its target."""
+    seen, out = set(), []
+    for t, c in sorted(timed, key=lambda x: x[0]):
+        if c is None or not c.frames:
+            continue
+        fr = [short_name(f) for f in c.frames[:3]]
+        key = (c.kind, tuple(fr))
+        if key not in seen:
+            seen.add(key)
+            out.append([round(float(t), 1), c.kind, fr])
+    return json.dumps(out)
+
+
+def end_reach(harness, corpus: Path, target: str, scratch: Path) -> float | None:
+    """Share of the final corpus that executes the bug's crash frame: progress toward the bug
+    even in runs that never trigger it."""
+    if not corpus.exists():
+        return None
+    n = sum(1 for _ in corpus.iterdir())
+    hit = focus_probe(harness, corpus, target, timeout=600, scratch=scratch)
+    return round(hit / n, 4) if n and hit >= 0 else None
+
+
 def forecast_scores(preds: pd.DataFrame, project: str, fix_ts: pd.Timestamp, horizon: int = 90) -> list[tuple[str, float]]:
     """(function, crash probability), best first, from the forecast made at the cutoff before the fix."""
     p = preds[preds.project == project]
@@ -127,6 +152,15 @@ def main() -> None:
                                 "bug_rank": next((i + 1 for i, (n, _) in enumerate(forecast_scores(preds, r.project, b.fix_ts))
                                                   if n in [short_name(f) for f in b.frames]), None)}
                     for b in bugs.itertuples()}
+        # every known bug of the project (all dates, one per fix), so runs can be credited for
+        # rediscovering any bug still present in the version they fuzz
+        allb = bugs_for(r.project)
+        allb["fix_ts"] = [str(pd.Timestamp(subprocess.run(["git", "-C", str(repo), "show", "-s", "--format=%cI", x],
+                                                          capture_output=True, text=True).stdout.strip() or "NaT"))
+                          for x in allb.sha]
+        known = [[v, ts, fr] for v, ts, fr in zip(allb.vuln_id, allb.fix_ts, allb.frames)]
+        a.export_forecasts.with_name(a.export_forecasts.stem + "_known_bugs.json").write_text(
+            json.dumps(known, separators=(",", ":")) + "\n")
         a.export_forecasts.parent.mkdir(parents=True, exist_ok=True)
         a.export_forecasts.write_text(json.dumps(out_json, separators=(",", ":")) + "\n")
         print(f"{len(out_json)} bug forecasts -> {a.export_forecasts}")
@@ -215,13 +249,14 @@ def main() -> None:
 
         def go_loop(t, variant="loop"):
             rd = a.work / "runs" / b.vuln_id / (f"{variant}_{a.tag}_{t}" if a.tag else f"{variant}_{t}")
-            st = {"offset": 0.0, "found_at": None, "crashes": [], "cov": None}
+            st = {"offset": 0.0, "found_at": None, "crashes": [], "cov": None, "timed": []}
             arms = [Arm(n, pr, reach=rc) for n, pr, rc in loop_sets[variant]]
 
             def fuzz(arm, sec):
                 rec = run_one(harness, arm.name, int(sec), rd, seeds, None, keep_going=True)
                 for when, c in rec["crashes"]:
                     st["crashes"].append(c)
+                    st["timed"].append((st["offset"] + when, c))
                     if st["found_at"] is None and matches(c, frames):
                         st["found_at"] = st["offset"] + when
                 st["offset"] += rec["seconds"]
@@ -255,7 +290,9 @@ def main() -> None:
                     "bug_arm_seconds": round(bug_arm.seconds, 1) if bug_arm else None,
                     "bug_arm_q_end": round(alloc.q(bug_arm), 6) if bug_arm else None,
                     # compact replay of the loop's choices: [seconds so far, function, reach, posterior]
-                    "loop_trace": json.dumps([[e["t"], e["arm"], e["reach"], e["q"]] for e in events])}
+                    "loop_trace": json.dumps([[e["t"], e["arm"], e["reach"], e["q"]] for e in events]),
+                    "crash_log": crash_log(st["timed"]),
+                    "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
 
         def go(j):
             arm, t, foci = j
@@ -263,11 +300,12 @@ def main() -> None:
                 return go_loop(t, arm)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             seg = a.seconds // len(foci)
-            found_at, crashes, cov, offset = None, [], None, 0.0
+            found_at, crashes, cov, offset, timed = None, [], None, 0.0, []
             for focus in foci:  # the forecast arm splits its budget over its foci, sharing one corpus
                 rec = run_one(harness, focus, seg, rd, seeds, None, keep_going=True)
                 for when, c in rec["crashes"]:
                     crashes.append(c)
+                    timed.append((offset + when, c))
                     if found_at is None and matches(c, frames):
                         found_at = offset + when
                 cov = rec["cov"]
@@ -278,7 +316,8 @@ def main() -> None:
             return {**base, "arm": arm, "trial": t, "harness": harness.name, "focus": " | ".join(x or "" for x in foci),
                     "bug_rank_in_forecast": rank_of_bug, "forecast_size": len(ranking),
                     "found": found_at is not None, "time_to_find": found_at, "seconds": round(offset, 1),
-                    "cov": cov, "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5])}
+                    "cov": cov, "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
+                    "crash_log": crash_log(timed), "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
         with ThreadPoolExecutor(a.jobs) as ex:
             res = list(ex.map(go, jobs))
         rows += res
