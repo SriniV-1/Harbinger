@@ -5,7 +5,8 @@ name: Known-bug rediscovery
 # Fuzzes old, already-fixed versions of a project to measure whether
 # aiming libFuzzer with Harbinger's forecast (and the closed loop) rediscovers known
 # OSS-Fuzz bugs faster. One job per bug, all arms side by side on the same runner.
-# Crashes stay in private workflow artifacts; nothing is reported to any project.
+# Crash inputs never leave the runner (artifacts of a public repo are public), and results name
+# only crashes already listed in OSV; anything else is an opaque id. Nothing is reported to any project.
 on:
   push:
     branches: [main]
@@ -108,8 +109,6 @@ jobs:
           name: rediscovery-bug-${{ matrix.bug }}
           path: |
             results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.csv
-            .cache/fuzzwork/rediscovery/runs/*/*/crashes
-            .cache/fuzzwork/rediscovery/runs/*/*/loop.log
           retention-days: 30
 
   merge:

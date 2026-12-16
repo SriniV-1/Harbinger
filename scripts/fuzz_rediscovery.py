@@ -23,6 +23,7 @@ public OSS-Fuzz bugs; anything else that crashes is saved privately for review.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import zlib
 import subprocess
@@ -67,6 +68,19 @@ def matches(crash, frames: list[str]) -> bool:
     return bool(set(got) & set(frames)) and (got[0] in frames or frames[0] in got)
 
 
+# Frames of every OSS-Fuzz bug already public in OSV for this project (set in main). Results that
+# get committed name a crash only if it matches one of these; any other crash is written as an
+# opaque id ("unlisted-<hash>"), so results can be published without disclosing an unknown bug.
+KNOWN: list[list[str]] = []
+
+
+def public_label(crash) -> str:
+    fr = [short_name(f) for f in crash.frames[:3]]
+    if any(matches(crash, k) for k in KNOWN if k):
+        return " <- ".join(fr[:2])
+    return "unlisted-" + hashlib.sha1(("|".join([crash.kind or ""] + fr)).encode()).hexdigest()[:10]
+
+
 def crash_log(timed: list) -> str:
     """Every distinct crash of a run as JSON [[seconds, kind, [top 3 frames]], ...], first sighting
     only. Lets the analysis credit a run with *any* known bug it rediscovers, not just its target."""
@@ -78,7 +92,8 @@ def crash_log(timed: list) -> str:
         key = (c.kind, tuple(fr))
         if key not in seen:
             seen.add(key)
-            out.append([round(float(t), 1), c.kind, fr])
+            label = public_label(c)
+            out.append([round(float(t), 1), c.kind, fr if not label.startswith("unlisted-") else [label]])
     return json.dumps(out)
 
 
@@ -139,6 +154,7 @@ def main() -> None:
     preds = None if a.forecast_json else pd.read_pickle(a.preds)
     exported = json.loads(a.forecast_json.read_text()) if a.forecast_json else {}
     bugs = bugs_for(r.project)
+    KNOWN[:] = [[short_name(f) for f in fr] for fr in bugs_for(r.project, one_per_version=False).frames]
     bugs["fix_ts"] = [pd.Timestamp(subprocess.run(["git", "-C", str(repo), "show", "-s", "--format=%cI", s],
                                                   capture_output=True, text=True).stdout.strip()).tz_convert("UTC")
                       for s in bugs.sha]
@@ -284,7 +300,7 @@ def main() -> None:
             alloc, events = run_loop(arms, a.seconds, a.slice, fuzz, reach_of, attribute, seed=t,
                                      log=rd / "loop.log", learn=variant != "loop_static")
             order = [e["arm"] for e in events]
-            kinds = sorted({" <- ".join(c.frames[:2]) for c in st["crashes"] if not matches(c, frames)})
+            kinds = sorted({public_label(c) for c in st["crashes"] if c and c.frames and not matches(c, frames)})
             bug_arm = next((x for x in arms if x.name in frames), None)
             return {**base, "arm": variant, "trial": t, "harness": harness.name,
                     "focus": " | ".join(dict.fromkeys(order)), "bug_rank_in_forecast": rank_of_bug,
@@ -295,7 +311,7 @@ def main() -> None:
                     "bug_arm_seconds": round(bug_arm.seconds, 1) if bug_arm else None,
                     "bug_arm_q_end": round(alloc.q(bug_arm), 6) if bug_arm else None,
                     # compact replay of the loop's choices: [seconds so far, function, reach, posterior]
-                    "loop_trace": json.dumps([[e["t"], e["arm"], e["reach"], e["q"]] for e in events]),
+                    "loop_trace": json.dumps([[e["t"], e["arm"], e["reach"]] for e in events]),  # no posterior: a jump would hint where an unlisted crash was
                     "crash_log": crash_log(st["timed"]),
                     "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
 
@@ -317,7 +333,7 @@ def main() -> None:
                 offset += rec["seconds"]
                 for f in (rd / "crashes").iterdir():  # replay only this segment's new crashes next time
                     f.rename(f.with_name("seen-" + f.name)) if f.name.startswith("crash-") else None
-            kinds = sorted({" <- ".join(c.frames[:2]) for c in crashes if not matches(c, frames)})
+            kinds = sorted({public_label(c) for c in crashes if c and c.frames and not matches(c, frames)})
             return {**base, "arm": arm, "trial": t, "harness": harness.name, "focus": " | ".join(x or "" for x in foci),
                     "bug_rank_in_forecast": rank_of_bug, "forecast_size": len(ranking),
                     "found": found_at is not None, "time_to_find": found_at, "seconds": round(offset, 1),
