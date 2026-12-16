@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harbinger.code.propagate import PROPAGATED_COLUMNS  # noqa: E402
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.labels.root_cause import crash_index  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table, repo_slug  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, repo_slug, dataset_dir  # noqa: E402
 from scripts.run_crash_backtest import crash_events, crash_labels  # noqa: E402
 from scripts.run_function_backtest import _lgbm, add_propagated  # noqa: E402
 
@@ -32,7 +32,7 @@ def main():
     crashes = crash_index(cache / "osv" / "OSS-Fuzz.zip")
     frames = []
     for url in cfg["projects"]:
-        d = pickle.loads((cache / "fdata" / (repo_slug(url) + ".pkl")).read_bytes())
+        d = pickle.loads((dataset_dir(cache, "fdata") / (repo_slug(url) + ".pkl")).read_bytes())
         if len(d):
             d["label"] = crash_labels(d, crash_events(url, fix_table, crashes, cache), horizon)
             frames.append(d)

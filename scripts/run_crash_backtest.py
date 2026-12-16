@@ -25,7 +25,7 @@ from harbinger.data.osv import normalize_repo  # noqa: E402
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top  # noqa: E402
 from harbinger.labels.root_cause import crash_index, frame_function  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table, load_project, repo_slug  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, load_project, repo_slug, dataset_dir  # noqa: E402
 from scripts.run_function_backtest import BASELINES, add_propagated, walk_forward  # noqa: E402
 
 MAX_MATCHES = 5
@@ -80,7 +80,7 @@ def main():
     crashes = crash_index(cache / "osv" / "OSS-Fuzz.zip")
     frames = []
     for url in cfg["projects"]:
-        slot = cache / "fdata" / (repo_slug(url) + ".pkl")
+        slot = dataset_dir(cache, "fdata") / (repo_slug(url) + ".pkl")
         d = pickle.loads(slot.read_bytes())
         if not len(d):
             continue

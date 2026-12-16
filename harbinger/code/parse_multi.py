@@ -17,6 +17,7 @@ Nested definitions are counted inside their parent, as for C/C++.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import threading
 from functools import lru_cache
 
 from tree_sitter import Language, Node, Parser
@@ -123,11 +124,22 @@ def language_of(path: str) -> str | None:
     return EXT.get(path[dot:].lower()) if dot >= 0 else None
 
 
-@lru_cache(maxsize=8)
-def _parser(lang: str) -> Parser:
+_LOCAL = threading.local()  # a tree-sitter Parser is not thread-safe: one per thread per language
+
+
+@lru_cache(maxsize=16)
+def _language(lang: str) -> Language:
     spec = SPECS[lang]
-    mod = __import__(spec.module)
-    return Parser(Language(getattr(mod, spec.lang_attr)()))
+    return Language(getattr(__import__(spec.module), spec.lang_attr)())
+
+
+def _parser(lang: str) -> Parser:
+    cache = getattr(_LOCAL, "parsers", None)
+    if cache is None:
+        cache = _LOCAL.parsers = {}
+    if lang not in cache:
+        cache[lang] = Parser(_language(lang))
+    return cache[lang]
 
 
 def _text(n: Node | None) -> str:

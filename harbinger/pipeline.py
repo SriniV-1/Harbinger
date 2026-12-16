@@ -72,6 +72,14 @@ def load_fix_table(cfg: dict, cache: Path, refresh: bool = False) -> tuple[pd.Da
 MAX_FIX_FILES = 20  # fix commits touching more source files are bulk updates (vendored libs, reformatting)
 
 
+def dataset_dir(cache: Path, kind: str) -> Path:
+    """cache/<kind> ('fdata', 'fgraph') for the default C/C++ benchmark; cache/<kind>_<languages>
+    when a config turned on other languages, so the same repo can have one dataset per setting."""
+    from .code.parse import ENABLED
+    langs = sorted(ENABLED - {"tsx"})
+    return Path(cache) / (kind if set(langs) == {"c", "cpp"} else f"{kind}_{'-'.join(langs)}")
+
+
 def project_name(url: str) -> str:
     """'owner/repo' for any host (last two path parts): github.com/curl/curl -> curl/curl,
     gitlab.com/wireshark/wireshark -> wireshark/wireshark."""

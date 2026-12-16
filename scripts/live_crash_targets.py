@@ -22,7 +22,7 @@ from harbinger.code.sidecar import SidecarHarnesses  # noqa: E402
 from harbinger.data.git_history import clone_or_update  # noqa: E402
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.labels.root_cause import crash_index  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table, repo_slug  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, repo_slug, dataset_dir  # noqa: E402
 from scripts.run_crash_backtest import crash_events, crash_labels  # noqa: E402
 from scripts.run_function_backtest import _lgbm, add_propagated, project_dataset  # noqa: E402
 
@@ -42,7 +42,7 @@ def main():
     hist, live = [], []
     for url in cfg["projects"]:
         name = repo_slug(url)
-        d = pickle.loads((cache / "fdata" / f"{name}.pkl").read_bytes())
+        d = pickle.loads((dataset_dir(cache, "fdata") / f"{name}.pkl").read_bytes())
         if len(d):
             d["label"] = crash_labels(d, crash_events(url, fix_table, crashes, cache), horizon)
             hist.append(d)
@@ -55,7 +55,7 @@ def main():
             n = project_dataset(url, fix_table, cache, [today], horizon, oss_repo, oss_cache, {}, graphs, sidecars)
             slot.parent.mkdir(parents=True, exist_ok=True)
             slot.write_bytes(pickle.dumps(n, protocol=pickle.HIGHEST_PROTOCOL))
-            g = cache / "fgraph" / f"{name}.pkl"
+            g = dataset_dir(cache, "fgraph") / f"{name}.pkl"
             allg = pickle.loads(g.read_bytes()) if g.exists() else {}
             allg.update(graphs)
             g.write_bytes(pickle.dumps(allg, protocol=pickle.HIGHEST_PROTOCOL))

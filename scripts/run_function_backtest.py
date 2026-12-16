@@ -36,7 +36,7 @@ from harbinger.forecast.function_features import (  # noqa: E402
     FUNCTION_FEATURES, build_function_features, function_fix_table,
 )
 from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, score  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs, repo_slug  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs, repo_slug, dataset_dir  # noqa: E402
 
 BASELINES = {
     "p_fnhist": ["fn_sec_fixes_all", "name_sec_fixes_all"],
@@ -128,7 +128,7 @@ def add_propagated(frames: list[pd.DataFrame], cache: Path) -> list[pd.DataFrame
     for d in frames:
         if d.empty:
             continue
-        slot = cache / "fgraph" / (d["project"].iloc[0].replace("/", "__") + ".pkl")
+        slot = dataset_dir(cache, "fgraph") / (d["project"].iloc[0].replace("/", "__") + ".pkl")
         graphs = pickle.loads(slot.read_bytes())
         parts = []
         for t, rows in d.groupby("cutoff", sort=False):
@@ -304,7 +304,7 @@ def main():
     urls = cfg["projects"][: args.projects or None]
     frames = []
     for url in urls:
-        slot = cache / "fdata" / (repo_slug(url) + ".pkl")
+        slot = dataset_dir(cache, "fdata") / (repo_slug(url) + ".pkl")
         if slot.exists() and not args.rebuild:
             if not args.build_only:  # building only: no need to hold finished projects in memory
                 frames.append(pickle.loads(slot.read_bytes()))
@@ -327,7 +327,7 @@ def main():
             continue
         slot.parent.mkdir(parents=True, exist_ok=True)
         slot.write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
-        gslot = cache / "fgraph" / slot.name
+        gslot = dataset_dir(cache, "fgraph") / slot.name
         gslot.parent.mkdir(parents=True, exist_ok=True)
         gslot.write_bytes(pickle.dumps(graphs, protocol=pickle.HIGHEST_PROTOCOL))
         print(f"{url}: {len(d):,} rows, {int(d['label'].sum()) if len(d) else 0} positives, "
@@ -347,7 +347,7 @@ def main():
         tag += "_no_" + "_".join(args.drop.split(","))
     data = pd.concat([f for f in frames if len(f)], ignore_index=True)
     print(f"dataset: {len(data):,} function-forecasts, {int(data['label'].sum())} positives", flush=True)
-    pred_path = cache / "fdata" / f"predictions{tag}.pkl"
+    pred_path = dataset_dir(cache, "fdata") / f"predictions{tag}.pkl"
     if args.report_only and pred_path.exists():
         preds = pd.read_pickle(pred_path)
         if "loc" not in preds.columns:  # predictions saved before loc was kept
