@@ -234,7 +234,9 @@ def main() -> None:
                     "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
                     "loop_arms": len(arms), "bug_in_arms": bug_arm is not None,
                     "bug_arm_seconds": round(bug_arm.seconds, 1) if bug_arm else None,
-                    "bug_arm_q_end": round(alloc.q(bug_arm), 6) if bug_arm else None}
+                    "bug_arm_q_end": round(alloc.q(bug_arm), 6) if bug_arm else None,
+                    # compact replay of the loop's choices: [seconds so far, function, reach, posterior]
+                    "loop_trace": json.dumps([[e["t"], e["arm"], e["reach"], e["q"]] for e in events])}
 
         def go(j):
             arm, t, foci = j

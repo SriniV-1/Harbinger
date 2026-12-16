@@ -13,7 +13,7 @@
     <a href="#overview" class="on">Overview</a>
     <a href="#time-machine">Time Machine</a>
     <a href="#wrong-answer">The Wrong Answer</a>
-    <a href="#lab" class="soon" title="Coming next">Experiment Lab</a>
+    <a href="#lab">Experiment Lab</a>
     <a href="#ledger">Ledger</a>
   </nav>
 </header>
@@ -149,6 +149,35 @@
     frames of an OSS-Fuzz bug fixed in the window. Differences tested with a paired bootstrap clustered by project and
     forecast date (95% CI). <a href="https://github.com/SriniV-1/Harbinger/blob/main/results/labels/label_study.md">Full report</a>.</footer>
 </main>
+<main id="lab" class="view" hidden>
+  <section class="intro">
+    <p class="eyebrow">Experiment Lab</p>
+    <h1>Can Harbinger help testing tools find real bugs faster?</h1>
+    <p class="lede">We went back to old versions of real projects that still contained known security bugs (all fixed
+      long ago), and gave an automated testing tool, called a fuzzer, 10 minutes per attempt to find each bug again. It
+      ran three ways: <b>blind</b>, <b>aimed at Harbinger's top picks</b>, and <b>steered by Harbinger's loop</b>, which moves
+      effort away from code that keeps passing. As a reference, we also aimed it straight at the known bug, which is cheating.</p>
+  </section>
+  <section class="controls"><div class="seg" id="lab-proj" role="radiogroup" aria-label="Project"></div></section>
+  <section class="tiles" id="lab-tiles"></section>
+  <p class="versus" id="lab-verdict"></p>
+  <section class="card">
+    <div class="plot-head">
+      <h2>Share of attempts that had found their bug, minute by minute</h2>
+      <div class="legend" id="lab-legend"></div>
+    </div>
+    <div id="lab-race" role="img" aria-label="Share of attempts that found the bug over time, per approach"></div>
+    <div id="lab-tip" class="tip" hidden></div>
+    <p class="hint">Higher and further left is better. Each attempt is one bug and one 10-minute run.</p>
+  </section>
+  <section class="card">
+    <h2>Bug by bug</h2>
+    <p class="hint">Each row is one real bug. The numbers show how many of the attempts found it. The last column shows where
+      Harbinger had ranked the buggy code before the bug was known, out of every piece of code in the project.</p>
+    <div id="lab-grid" class="lab-grid"></div>
+  </section>
+  <footer class="foot" id="lab-foot"></footer>
+</main>
 <main id="ledger" class="view" hidden>
   <section class="intro">
     <p class="eyebrow">The Ledger</p>
@@ -199,6 +228,7 @@
 <script src="app.js"></script>
 <script src="drill.js"></script>
 <script src="overview.js"></script>
+<script src="lab.js"></script>
 <script src="wrong_answer.js"></script>
 <script src="ledger.js"></script>
 </body>

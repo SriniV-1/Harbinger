@@ -165,3 +165,11 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .ov-cards a { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; color: var(--ink-2); text-decoration: none; font-size: 14px; line-height: 1.5; }
 .ov-cards a:hover { border-color: var(--accent); } .ov-cards b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
 @media (max-width: 760px) { .ov-steps, .ov-cards { grid-template-columns: 1fr; } h1.big { font-size: 28px; } .bar-row { grid-template-columns: 1fr; } }
+/* Experiment Lab */
+#lab-race svg { width: 100%; height: auto; display: block; } #lab-race text { fill: var(--ink-2); font-size: 12px; }
+#lab-race .grid { stroke: var(--grid); } #lab-race .endlab { fill: var(--ink); font-size: 12.5px; }
+.lab-grid table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+.lab-grid th { text-align: left; color: var(--ink-2); font-weight: 500; padding: 8px 6px; border-bottom: 1px solid var(--grid); }
+.lab-grid td { padding: 9px 6px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+.lab-grid .cell { display: inline-block; padding: 2px 8px; border-radius: 6px; border: 1px solid var(--ring); color: #fff; }
+.lab-grid .dot, #lab-tiles .dot, #lab-legend .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
