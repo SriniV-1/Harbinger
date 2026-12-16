@@ -92,6 +92,8 @@ jobs:
           git -C .cache/fuzzwork/oss-fuzz sparse-checkout set projects/${{ needs.plan.outputs.ossfuzz }}
       - name: Fuzz
         run: |
+          # start clean: the committed results of an earlier run would make the script skip every bug
+          rm -f results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.csv
           python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
             --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --bug-index ${{ matrix.bug }} \
             --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }} --arms ${{ inputs.arms || needs.plan.outputs.arms }} --tag ci
