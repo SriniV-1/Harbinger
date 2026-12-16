@@ -81,6 +81,30 @@ def public_label(crash) -> str:
     return "unlisted-" + hashlib.sha1(("|".join([crash.kind or ""] + fr)).encode()).hexdigest()[:10]
 
 
+def closeness_table(ran: pd.DataFrame) -> list[str]:
+    """How close each approach got even when nothing crashed: the share of the final corpus that
+    runs the bug's crash function ('bug_reach_end'), averaged over trials per bug, then compared
+    with plain fuzzing bug by bug (sign test: does the arm beat 'none' on more bugs than chance?)."""
+    if "bug_reach_end" not in ran or ran["bug_reach_end"].isna().all():
+        return []
+    from scipy.stats import binomtest
+    per = ran.pivot_table(index="vuln_id", columns="arm", values="bug_reach_end", aggfunc="mean")
+    out = ["## How close each approach got", "",
+           "Share of the fuzzer's final inputs that run the buggy function (higher = closer to the bug), "
+           "mean over bugs; then, bug by bug, how often the approach beat plain fuzzing.", "",
+           "| arm | mean closeness | bugs closer than none | bugs further | sign-test p |", "|---|---|---|---|---|"]
+    for arm in [x for x in ARMS if x in per.columns]:
+        m = per[arm].mean()
+        if arm == "none" or "none" not in per:
+            out.append(f"| {arm} | {m:.3f} | - | - | - |")
+            continue
+        pair = per[[arm, "none"]].dropna()
+        win, lose = int((pair[arm] > pair["none"]).sum()), int((pair[arm] < pair["none"]).sum())
+        p = binomtest(win, win + lose).pvalue if win + lose else float("nan")
+        out.append(f"| {arm} | {m:.3f} | {win} | {lose} | {p:.2f} |")
+    return out + [""]
+
+
 def crash_log(timed: list) -> str:
     """Every distinct crash of a run as JSON [[seconds, kind, [top 3 frames]], ...], first sighting
     only. Lets the analysis credit a run with *any* known bug it rediscovers, not just its target."""
@@ -372,7 +396,9 @@ def write_report(df: pd.DataFrame, path: Path, project: str, a) -> None:
         bugs_found = ran[ran.found].groupby("arm").vuln_id.nunique()
         lines += ["", "Distinct bugs rediscovered at least once: " +
                   ", ".join(f"{arm} {bugs_found.get(arm, 0)}" for arm in ARMS if arm in g.index) +
-                  f" (of {ran.vuln_id.nunique()} bugs run).", "", "## Per bug", ""]
+                  f" (of {ran.vuln_id.nunique()} bugs run).", ""]
+        lines += closeness_table(ran)
+        lines += ["## Per bug", ""]
         for v, d in ran.groupby("vuln_id", sort=False):
             d0 = d.iloc[0]
             per = ", ".join(f"{arm} {int(d[d.arm == arm].found.sum())}/{int((d.arm == arm).sum())}"

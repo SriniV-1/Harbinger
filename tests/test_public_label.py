@@ -22,3 +22,11 @@ def test_fork_mode_quotes_cpp_focus_names(monkeypatch, tmp_path):
     plain = rig.fuzz_command(tmp_path / "bin", tmp_path, tmp_path, 10, "f", keep_going=False)
     assert "-focus_function='ns::f(int const*) const'" in fork
     assert "-focus_function=ns::f(int const*) const" in plain
+
+
+def test_closeness_table_counts_wins_against_plain_fuzzing():
+    import pandas as pd
+    ran = pd.DataFrame({"vuln_id": ["a", "a", "b", "b"], "arm": ["none", "oracle"] * 2,
+                        "bug_reach_end": [0.1, 0.3, 0.2, 0.4]})
+    t = "\n".join(fr.closeness_table(ran))
+    assert "| oracle | 0.350 | 2 | 0 |" in t

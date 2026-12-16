@@ -311,7 +311,20 @@ def main():
             continue
         t0 = time.time()
         graphs: dict = {}
-        d = project_dataset(url, fix_table, cache, cutoffs, horizon, oss_repo, oss_cache, oss_index, graphs, sidecars)
+        try:
+            if cfg.get("min_c_share"):  # large lists include Go/Rust/Python repos: skip those here
+                from scripts.build_shard import c_share
+                share, _ = c_share(clone_or_update(url, cache / "repos"))
+                if share < cfg["min_c_share"]:
+                    print(f"{url}: skipped, {share:.0%} C/C++", flush=True)
+                    slot.parent.mkdir(parents=True, exist_ok=True)
+                    slot.write_bytes(pickle.dumps(pd.DataFrame()))  # marks it done; empty frames are dropped
+                    continue
+            d = project_dataset(url, fix_table, cache, cutoffs, horizon, oss_repo, oss_cache, oss_index, graphs,
+                                sidecars)
+        except Exception as e:  # one broken repo must not stop a 300-project build
+            print(f"{url}: error {type(e).__name__}: {str(e)[:200]}", flush=True)
+            continue
         slot.parent.mkdir(parents=True, exist_ok=True)
         slot.write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
         gslot = cache / "fgraph" / slot.name
