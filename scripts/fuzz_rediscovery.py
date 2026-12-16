@@ -143,6 +143,7 @@ def main() -> None:
                                                   capture_output=True, text=True).stdout.strip()).tz_convert("UTC")
                       for s in bugs.sha]
     bugs = bugs[bugs.fix_ts >= pd.Timestamp(a.since, tz="UTC")].sort_values("fix_ts")
+    bugs = bugs.drop_duplicates("vuln_id")  # one entry per bug, so --bug-index matches the exported forecast order
     if a.max_bugs:
         bugs = bugs.head(a.max_bugs)
     if a.export_forecasts:
