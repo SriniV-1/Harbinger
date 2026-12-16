@@ -9,3 +9,9 @@ results/predictions.csv.gz
 engine/build/
 harbinger/code/_engine*.so
 results/fuzz/campaigns/*/*/runs/
+
+# libFuzzer crash artifacts stay private
+crash-*
+leak-*
+timeout-*
+oom-*

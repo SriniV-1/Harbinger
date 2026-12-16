@@ -1,6 +1,7 @@
 # Changing this file on main starts .github/workflows/rediscovery.yml (defaults: 600 s x 3 trials).
 # Bump `request` to start another run; `recipe` picks the project, `arms` the approaches.
-request: 4
+# Quote `reason` (it is free text and may contain colons).
+request: 5
 recipe: configs/fuzz/harfbuzz.yaml
 arms: none,forecast,oracle,loop
-reason: HarfBuzz rerun; run 3 resumed from the committed results of run 2 and skipped everything (fixed: CI starts from an empty results file)
+reason: "HarfBuzz rerun (request 4 failed to parse this file because of an unquoted colon)"
