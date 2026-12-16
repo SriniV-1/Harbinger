@@ -58,7 +58,7 @@ def run(config: Path, cache: Path, score_from: str | None) -> dict | None:
         "model top 1%": recall_at_top(p, "p_model", 0.01), "rule top 1%": recall_at_top(p, "p_histsize", 0.01),
         "gain top 1%": b1["diff"], "gain CI": f"[{b1['ci_low']:+.3f}, {b1['ci_high']:+.3f}]",
         "model top 5%": recall_at_top(p, "p_model", 0.05), "rule top 5%": recall_at_top(p, "p_histsize", 0.05),
-        "gain top 5%": b5["diff"],
+        "gain top 5%": b5["diff"], "gain 5% CI": f"[{b5['ci_low']:+.3f}, {b5['ci_high']:+.3f}]",
         "model 20% of lines": recall_at_effort(p, "p_model", 0.20),
     }
 
@@ -83,7 +83,8 @@ def main() -> None:
         "Same model and walk-forward protocol for every language, trained and scored on that language's "
         "own projects. Recall = share of next-quarter fix sites inside the top-ranked functions. "
         "'Rule' = fix history, then size (the strongest simple rule). Gain CI is a paired bootstrap over "
-        "(project, quarter).", "",
+        "(project, quarter). Labels are patch sites (functions changed by a security fix); for C/C++ the "
+        "crash-site benchmark is in results/functions. Scored quarters: those from --score-from on.", "",
         t.to_markdown(index=False, floatfmt=".3f"), ""]))
     print(a.out.read_text())
 
