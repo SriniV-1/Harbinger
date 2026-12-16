@@ -67,6 +67,18 @@ def load_fix_table(cfg: dict, cache: Path, refresh: bool = False) -> tuple[pd.Da
 MAX_FIX_FILES = 20  # fix commits touching more source files are bulk updates (vendored libs, reformatting)
 
 
+def project_name(url: str) -> str:
+    """'owner/repo' for any host (last two path parts): github.com/curl/curl -> curl/curl,
+    gitlab.com/wireshark/wireshark -> wireshark/wireshark."""
+    parts = url.rstrip("/").removesuffix(".git").split("/")
+    return "/".join(parts[-2:])
+
+
+def repo_slug(url: str) -> str:
+    """File-name form of project_name ('owner__repo'), the same name the clone cache uses."""
+    return project_name(url).replace("/", "__")
+
+
 def drop_bulk_fixes(fixes: pd.DataFrame, max_files: int = MAX_FIX_FILES) -> pd.DataFrame:
     """Remove fix commits that touch more than `max_files` source files.
 
@@ -92,7 +104,7 @@ def load_project(url: str, fix_table: pd.DataFrame, cache: Path, max_fix_files: 
     fixes = drop_bulk_fixes(fixes, max_fix_files)
     head = log["sha"].iloc[0] if len(log) else ""
     return Project(
-        name=url.split("github.com/")[-1], url=url, repo_dir=repo_dir, log=log, fixes=fixes,
+        name=project_name(url), url=url, repo_dir=repo_dir, log=log, fixes=fixes,
         head=head, osv_fixes=osv["commit"].nunique(), matched_fixes=matched["commit"].nunique(),
     )
 

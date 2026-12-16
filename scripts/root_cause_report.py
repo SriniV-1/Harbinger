@@ -17,7 +17,7 @@ from harbinger.code.inventory import BlobCache  # noqa: E402
 from harbinger.data.git_history import clone_or_update  # noqa: E402
 from harbinger.data.osv import normalize_repo  # noqa: E402
 from harbinger.labels.root_cause import agreement, crash_index, diff_by_function  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, project_name  # noqa: E402
 
 
 def main():
@@ -41,7 +41,7 @@ def main():
         fm = map_fixes(repo, fx["commit"].unique().tolist(), BlobCache(cache / "functions" / f"{repo.name}.pkl"))
         a = agreement(fm, fx, crashes)
         if len(a):
-            frames.append(a.assign(project=url.split("github.com/")[-1], repo_dir=str(repo)))
+            frames.append(a.assign(project=project_name(url), repo_dir=str(repo)))
             print(f"{url}: {len(a)} fixes with crash state", flush=True)
     a = pd.concat(frames, ignore_index=True)
     a.drop(columns=["repo_dir"]).to_pickle(out / "agreement.pkl")

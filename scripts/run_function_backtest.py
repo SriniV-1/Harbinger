@@ -36,7 +36,7 @@ from harbinger.forecast.function_features import (  # noqa: E402
     FUNCTION_FEATURES, build_function_features, function_fix_table,
 )
 from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, score  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs, repo_slug  # noqa: E402
 
 BASELINES = {
     "p_fnhist": ["fn_sec_fixes_all", "name_sec_fixes_all"],
@@ -304,7 +304,7 @@ def main():
     urls = cfg["projects"][: args.projects or None]
     frames = []
     for url in urls:
-        slot = cache / "fdata" / (url.split("github.com/")[-1].replace("/", "__") + ".pkl")
+        slot = cache / "fdata" / (repo_slug(url) + ".pkl")
         if slot.exists() and not args.rebuild:
             if not args.build_only:  # building only: no need to hold finished projects in memory
                 frames.append(pickle.loads(slot.read_bytes()))

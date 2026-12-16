@@ -22,7 +22,7 @@ from harbinger.code.sidecar import SidecarHarnesses  # noqa: E402
 from harbinger.data.git_history import clone_or_update  # noqa: E402
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.labels.root_cause import crash_index  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, repo_slug  # noqa: E402
 from scripts.run_crash_backtest import crash_events, crash_labels  # noqa: E402
 from scripts.run_function_backtest import _lgbm, add_propagated, project_dataset  # noqa: E402
 
@@ -41,7 +41,7 @@ def main():
     sidecars = SidecarHarnesses(cache)
     hist, live = [], []
     for url in cfg["projects"]:
-        name = url.split("github.com/")[-1].replace("/", "__")
+        name = repo_slug(url)
         d = pickle.loads((cache / "fdata" / f"{name}.pkl").read_bytes())
         if len(d):
             d["label"] = crash_labels(d, crash_events(url, fix_table, crashes, cache), horizon)

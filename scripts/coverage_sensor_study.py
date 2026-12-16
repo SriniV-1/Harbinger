@@ -25,7 +25,7 @@ from harbinger.data.introspector import COVERAGE_COLUMNS, attach_coverage  # noq
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top  # noqa: E402
 from harbinger.labels.root_cause import crash_index  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, repo_slug  # noqa: E402
 from scripts.run_crash_backtest import crash_events, crash_labels  # noqa: E402
 from scripts.run_function_backtest import add_propagated, walk_forward  # noqa: E402
 
@@ -64,7 +64,7 @@ def main() -> None:
     frames = []
     WANTED = set(FUNCTION_FEATURES) | set(COVERAGE_COLUMNS) | {"path", "name", "project", "cutoff", "crash_label"}
     for url in cfg["projects"]:
-        slot = a.cache / "fdata" / (url.split("github.com/")[-1].replace("/", "__") + ".pkl")
+        slot = a.cache / "fdata" / (repo_slug(url) + ".pkl")
         if not slot.exists():
             continue
         d = pickle.loads(slot.read_bytes())

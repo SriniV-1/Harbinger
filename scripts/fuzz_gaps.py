@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harbinger.pipeline import load_config  # noqa: E402
+from harbinger.pipeline import load_config, repo_slug  # noqa: E402
 
 TOP = 0.02
 
@@ -29,7 +29,7 @@ def main():
     p = preds[preds["cutoff"] == last].copy()
     reach = []
     for url in cfg["projects"]:
-        d = pickle.loads(Path(".cache/fdata", url.split("github.com/")[-1].replace("/", "__") + ".pkl").read_bytes())
+        d = pickle.loads(Path(".cache/fdata", repo_slug(url) + ".pkl").read_bytes())
         if len(d):
             reach.append(d[d["cutoff"] == last][["project", "path", "name", "fuzz_reachable", "proj_has_harness"]])
     r = pd.concat(reach, ignore_index=True)

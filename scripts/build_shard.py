@@ -27,7 +27,7 @@ from harbinger.code.inventory import BlobCache  # noqa: E402
 from harbinger.code.ossfuzz import OSS_FUZZ_URL  # noqa: E402
 from harbinger.code.parse import language_for  # noqa: E402
 from harbinger.data.git_history import clone_or_update, is_source_file  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table, quarterly_cutoffs  # noqa: E402
+from harbinger.pipeline import load_config, load_fix_table, quarterly_cutoffs, repo_slug  # noqa: E402
 from scripts.run_function_backtest import project_dataset  # noqa: E402
 
 
@@ -65,7 +65,7 @@ def main():
     log = []
     for url in urls:
         t0 = time.time()
-        slot = url.split("github.com/")[-1].replace("/", "__")
+        slot = repo_slug(url)
         row = {"project": url, "status": "", "rows": 0, "positives": 0, "c_share": None, "secs": 0.0}
         repo_dir = None
         try:
