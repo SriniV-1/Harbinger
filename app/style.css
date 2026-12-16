@@ -116,3 +116,34 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 #ledger .tiles { margin-top: 26px; }
 .steps .body { font-size: 13.5px; color: var(--ink-2); line-height: 1.55; }
 #ledger footer.note { margin-top: 16px; }
+/* Watchlist + drill-down */
+.watch .wlist { list-style: none; padding: 0; margin: 8px 0 0; counter-reset: w; }
+.wlist li { counter-increment: w; display: grid; grid-template-columns: 26px minmax(160px, auto) 1fr 60px 70px; gap: 10px; align-items: center;
+  padding: 8px 6px; border-top: 1px solid var(--grid); font-size: 13.5px; cursor: pointer; }
+.wlist li::before { content: counter(w); color: var(--ink-2); }
+.wlist li:hover { background: #222; }
+.wlist .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.wlist .pv { text-align: right; font-variant-numeric: tabular-nums; }
+.wlist .hit { color: var(--crash); font-weight: 600; }
+#w-project { background: #222; color: var(--ink); border: 1px solid var(--ring); border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 13px; }
+#plot .f { cursor: pointer; }
+.drill { position: fixed; top: 0; right: 0; bottom: 0; width: min(500px, 100vw); background: #141414; border-left: 1px solid var(--ring);
+  padding: 22px 24px; overflow-y: auto; z-index: 20; box-shadow: -20px 0 40px rgba(0,0,0,.5); }
+.drill-x { position: absolute; top: 12px; right: 14px; background: transparent; border: 0; color: var(--ink-2); font-size: 24px; cursor: pointer; }
+.drill h3 { margin: 4px 0 4px; font-size: 20px; } .drill h3 code { font-size: 19px; }
+.drill h4 { margin: 20px 0 6px; font-size: 13px; color: var(--ink-2); font-weight: 500; text-transform: uppercase; letter-spacing: .06em; }
+.drill a { color: var(--accent); }
+.bigrank { margin-top: 14px; font-size: 14px; } .bigrank b { font-size: 26px; margin-right: 4px; }
+.outcome { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; font-size: 13.5px; border: 1px solid var(--ring); }
+.outcome.crash { border-color: var(--crash); } .outcome.patch { border-color: var(--patch); } .outcome.both { border-color: var(--both); }
+.traj { width: 100%; height: auto; display: block; }
+.traj text { fill: var(--ink-2); font-size: 11px; } .traj .grid { stroke: var(--grid); } .traj .band1 { fill: var(--band1); }
+.traj .bandlabel { fill: var(--ink-2); font-size: 10.5px; }
+.traj .line { fill: none; stroke: var(--crash); stroke-width: 2; } .traj .pt { fill: var(--crash); }
+.traj .now { stroke: var(--ink-2); stroke-dasharray: 3 3; }
+.traj .ev { stroke: #141414; stroke-width: 2; } .traj .ev.crash { fill: var(--crash); } .traj .ev.patch { fill: var(--patch); } .traj .ev.both { fill: var(--both); }
+.why { list-style: none; padding: 0; margin: 0; }
+.why li { display: grid; grid-template-columns: 18px 1fr 74px; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--grid); font-size: 13px; }
+.why i { display: block; height: 6px; border-radius: 3px; background: var(--axis); justify-self: end; }
+.arrow.up { color: var(--patch); } .arrow.down { color: var(--ink-2); }
+.past { padding-left: 18px; font-size: 13px; color: var(--ink-2); } .past b { color: var(--ink); }

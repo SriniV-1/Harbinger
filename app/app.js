@@ -108,6 +108,7 @@ function draw(fromRight = false) {
   state.rows = projects;
   tiles();
   table(projects);
+  if (window.drawWatch) window.drawWatch();
 }
 
 function move() { // animate dots to the selected ranking without redrawing
@@ -118,6 +119,7 @@ function move() { // animate dots to the selected ranking without redrawing
     el.classList.toggle("hidden", !state.revealed);
   });
   tiles(); table(state.rows);
+  if (window.drawWatch) window.drawWatch();
 }
 
 function table(projects) {
@@ -159,5 +161,12 @@ $("reveal").addEventListener("click", () => {
   requestAnimationFrame(() => setTimeout(move, 60));
 });
 $("plot").addEventListener("mousemove", tip);
+$("plot").addEventListener("click", (e) => {
+  const el = e.target.closest(".f");
+  if (!el || el.classList.contains("hidden") || !window.openDrill) return;
+  const [i, j] = el.dataset.id.split(":").map(Number);
+  const p = state.rows[i], f = p.failures[j];
+  window.openDrill(p.project, f.path, f.name, state.di);
+});
 $("plot").addEventListener("mouseleave", () => ($("tip").hidden = true));
 load();

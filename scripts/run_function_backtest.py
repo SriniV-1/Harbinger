@@ -138,9 +138,26 @@ def add_propagated(frames: list[pd.DataFrame], cache: Path) -> list[pd.DataFrame
     return out
 
 
+def explain_rows(clf, test: pd.DataFrame, features: list[str], top: int, keep: int = 12) -> list:
+    """TreeSHAP contributions for each project's top `top` rows by p_model and for every positive."""
+    rank = test.groupby("project")["p_model"].rank(ascending=False, method="first")
+    also = test["explain_also"] == 1 if "explain_also" in test else False  # e.g. patch sites, for the app
+    sel = ((rank <= top) | (test["label"] == 1) | also).to_numpy()
+    out: list = [None] * len(test)
+    if not sel.any():
+        return out
+    x = test.loc[sel, features]
+    contrib = clf.booster_.predict(x, pred_contrib=True)[:, :-1]
+    vals = x.to_numpy(float)
+    for i, row in zip(np.flatnonzero(sel), range(len(x))):
+        order = np.argsort(-np.abs(contrib[row]))[:keep]
+        out[i] = [(features[j], float(vals[row, j]), round(float(contrib[row, j]), 4)) for j in order]
+    return out
+
+
 def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_train=4, seed=0,
                  features: list[str] | None = None, loc_powers: tuple[float, ...] = (),
-                 tier_model: bool = False):
+                 tier_model: bool = False, explain_top: int = 0):
     """Walk-forward LightGBM. For each power a in `loc_powers`, also fit a model
     whose training rows are weighted by loc**-a (normalized to the same total
     weight), giving column p_model_lw{a}: an effort-aware model that cares more
@@ -148,7 +165,11 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
 
     With `tier_model`, also fit a small model on previously fixed functions only
     (column p_tier, NaN elsewhere): the top 1% of a ranking is almost all inside
-    that tier, where the pooled model is dominated by the 98% with no history."""
+    that tier, where the pooled model is dominated by the 98% with no history.
+
+    With `explain_top` > 0, column `why` holds, for each project's top `explain_top` functions
+    and every positive, the LightGBM feature contributions (log-odds, TreeSHAP) as a list of
+    (feature, value, contribution) sorted by |contribution|; None elsewhere."""
     features = features or FUNCTION_FEATURES
     cutoffs = sorted(data["cutoff"].unique())
     rng = np.random.default_rng(seed)
@@ -170,6 +191,8 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
         test["p_histsize"] = test["p_fnhist"] + 1e-9 * np.log1p(test["loc"].to_numpy(float))
         clf = _lgbm(seed).fit(tr[features], tr["label"], sample_weight=w)
         test["p_model"] = clf.predict_proba(test[features])[:, 1]
+        if explain_top:
+            test["why"] = explain_rows(clf, test, features, explain_top)
         if tier_model:
             hist_tr = (tr["fn_sec_fixes_all"] > 0) | (tr["name_sec_fixes_all"] > 0)
             hist_te = (test["fn_sec_fixes_all"] > 0) | (test["name_sec_fixes_all"] > 0)

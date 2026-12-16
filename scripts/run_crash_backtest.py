@@ -68,6 +68,8 @@ def main():
     ap.add_argument("--config", default="configs/projects.yaml")
     ap.add_argument("--cache", default=".cache")
     ap.add_argument("--out", default="results/functions")
+    ap.add_argument("--explain-top", type=int, default=0,
+                    help="save TreeSHAP reasons for each project's top-N crash forecasts and all positives")
     ap.add_argument("--save-preds", default=None,
                     help="pickle walk-forward scores (project, cutoff, path, name, p_crash_model, ...) here")
     args = ap.parse_args()
@@ -93,7 +95,9 @@ def main():
           flush=True)
     feats_keep = features + ["path", "name", "project", "cutoff"]
     patch = walk_forward(data[feats_keep].assign(label=data["patch_label"]), horizon, features=features)
-    crash = walk_forward(data[feats_keep].assign(label=data["crash_label"]), horizon, features=features)
+    crash = walk_forward(data[feats_keep].assign(label=data["crash_label"], explain_also=data["patch_label"]),
+                         horizon, features=features,
+                         explain_top=args.explain_top)
     p = crash.rename(columns={"p_model": "p_crash_model"})
     assert (p["path"].to_numpy() == patch["path"].to_numpy()).all()
     p["p_patch_model"] = patch["p_model"].to_numpy()
@@ -104,6 +108,8 @@ def main():
                 "p_fnhist", "p_size"]
         out = p[keep].copy()
         out["patch_label"] = patch["label"].to_numpy()
+        if "why" in p:
+            out["why"] = p["why"].to_numpy()
         out.to_pickle(args.save_preds)
     names = {"p_crash_model": "Model trained on crash sites", "p_patch_model": "Model trained on patch sites",
              "p_fnhist": "Baseline: function fix history", "p_size": "Baseline: function size (LOC)",

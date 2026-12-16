@@ -64,6 +64,15 @@
     <div id="tip" class="tip" hidden></div>
   </section>
 
+  <section class="card watch">
+    <div class="plot-head">
+      <h2>What Harbinger said on <span id="w-date">—</span>: the 10 riskiest functions in</h2>
+      <select id="w-project" aria-label="Project"></select>
+    </div>
+    <p class="hint" id="w-hint">Click any function, here or a dot above, to see its risk over time and why it was flagged.</p>
+    <ol id="w-list" class="wlist"></ol>
+  </section>
+
   <section class="table-view">
     <details>
       <summary>Table view</summary>
@@ -149,7 +158,12 @@
     window that the forecast ranked in its project's top 1%, against two baselines (past fix count, recent churn), after a
     30-day grace period for late OSV entries. Proofs: <code>ots verify forecasts/&lt;date&gt;/manifest.json.ots</code>.</footer>
 </main>
+<aside id="drill" class="drill" hidden aria-label="Function details">
+  <button id="drill-x" class="drill-x" aria-label="Close">×</button>
+  <div id="drill-body"></div>
+</aside>
 <script src="app.js"></script>
+<script src="drill.js"></script>
 <script src="wrong_answer.js"></script>
 <script src="ledger.js"></script>
 </body>
