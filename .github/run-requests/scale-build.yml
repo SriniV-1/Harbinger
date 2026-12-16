@@ -1,0 +1,7 @@
+# Changing this file on main starts .github/workflows/scale-build.yml: builds function datasets
+# for `config`'s projects, `shards` jobs in parallel. Bump `request` to rerun. Quote `reason`.
+request: 1
+config: configs/lang_python.yaml
+shards: 13
+limit: 0
+reason: "language benchmark: python, 25 most-fixed repos"
