@@ -13,3 +13,12 @@ def test_only_osv_listed_crashes_are_named():
     assert fr.public_label(other) == lab  # stable id, so repeat sightings still line up
     log = fr.crash_log([(5.0, other), (9.0, listed)])
     assert "secret_fn" not in log and "cmsReadTag" in log
+
+
+def test_fork_mode_quotes_cpp_focus_names(monkeypatch, tmp_path):
+    from harbinger.fuzz import rig
+    monkeypatch.setattr(rig, "resolve_focus", lambda b, f: "ns::f(int const*) const")
+    fork = rig.fuzz_command(tmp_path / "bin", tmp_path, tmp_path, 10, "f", keep_going=True)
+    plain = rig.fuzz_command(tmp_path / "bin", tmp_path, tmp_path, 10, "f", keep_going=False)
+    assert "-focus_function='ns::f(int const*) const'" in fork
+    assert "-focus_function=ns::f(int const*) const" in plain

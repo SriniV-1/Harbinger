@@ -181,7 +181,12 @@ def fuzz_command(binary: Path, corpus: Path, artifacts: Path, seconds: int, focu
     if keep_going:
         cmd += ["-fork=1", "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1"]
     if focus:
-        cmd.append(f"-focus_function={resolve_focus(binary, focus)}")
+        name = resolve_focus(binary, focus)
+        if keep_going and re.search(r"[^\w:.~]", name):
+            # fork mode re-launches workers through /bin/sh with flags unquoted, so a C++ signature
+            # ("f(int) const") was a shell syntax error and every worker died: quote it for sh
+            name = "'" + name.replace("'", "'\\''") + "'"
+        cmd.append(f"-focus_function={name}")
     if dictionary and dictionary.exists():
         cmd.append(f"-dict={dictionary}")
     return cmd

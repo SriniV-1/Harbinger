@@ -1,11 +1,11 @@
-# HarfBuzz: amalgamated library sources and the fuzz harnesses kept in harfbuzz's own tree
+# HarfBuzz: library sources compiled one by one and the fuzz harnesses kept in harfbuzz's own tree
 # (test/fuzzing), so every historical checkout builds with the harnesses of its own version.
 project: harfbuzz/harfbuzz
 repo: https://github.com/harfbuzz/harfbuzz
 oss_fuzz_project: harfbuzz
 harness_dir: test/fuzzing
-library_sources: ["src/harfbuzz.cc", "src/hb-subset*.cc", "src/graph/*.cc", "src/hb-depend.cc"]  # core amalgamation + subset units
-exclude_sources: ["src/graph/test-*", "src/*-test*"]  # newer trees ship unit tests with main() there
+library_sources: ["src/hb-*.cc", "src/graph/*.cc"]  # unamalgamated: the amalgamation files changed across versions
+exclude_sources: ["src/graph/test-*", "src/*test*", "src/hb-ft*.cc", "src/hb-glib*.cc", "src/hb-icu*.cc", "src/hb-coretext*.cc", "src/hb-directwrite*.cc", "src/hb-gdi*.cc", "src/hb-uniscribe*.cc", "src/hb-graphite2*.cc", "src/hb-gobject*.cc", "src/hb-cairo*.cc", "src/hb-wasm*.cc", "src/hb-fontations*.cc", "src/hb-coretext*", "src/hb-harfrust*.cc"]  # platform backends and tests
 include_dirs: ["src"]
 harness_includes: ["test/fuzzing", "test/api"]
 defines: []
@@ -18,5 +18,5 @@ harnesses:
   - hb-repacker-fuzzer
   - hb-raster-fuzzer
   - hb-vector-fuzzer
-link_flags: ["-lm"]
+link_flags: ["-lm", "-Wl,--allow-multiple-definition"]  # some versions define helpers in a header included twice (meson builds hide this)
 seeds: ["test/fuzzing/fonts/*", "test/subset/data/fonts/*", "test/shape/data/in-house/fonts/*"]
