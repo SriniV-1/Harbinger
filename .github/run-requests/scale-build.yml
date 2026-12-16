@@ -1,7 +1,7 @@
 # Changing this file on main starts .github/workflows/scale-build.yml: builds function datasets
 # for `config`'s projects, `shards` jobs in parallel. Bump `request` to rerun. Quote `reason`.
-request: 6
+request: 7
 config: configs/projects_ossfuzz_all.yaml
 shards: 40
 limit: 0
-reason: "C/C++ benchmark: every OSS-Fuzz project with a fix in OSV (356 repos, any host)"
+reason: "rebuild all OSS-Fuzz projects with crash-site labels added on the runner"
