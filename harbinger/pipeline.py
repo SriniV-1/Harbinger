@@ -37,7 +37,12 @@ def sha256_file(path: Path) -> str:
 
 
 def load_config(path: str | Path) -> dict:
-    return yaml.safe_load(Path(path).read_text())
+    """Read a project config. Its `languages:` list (default C and C++) sets which source files
+    are parsed into functions, for every script that loads the config."""
+    cfg = yaml.safe_load(Path(path).read_text())
+    from .code.parse import enable_languages
+    enable_languages(cfg.get("languages", ["c", "cpp"]))
+    return cfg
 
 
 def load_fix_table(cfg: dict, cache: Path, refresh: bool = False) -> tuple[pd.DataFrame, Path]:

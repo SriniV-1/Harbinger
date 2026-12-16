@@ -60,13 +60,29 @@ def _parser(lang: str) -> Parser:
     return Parser(Language(mod.language()))
 
 
+# Languages parsed into functions. C/C++ by default (the OSS-Fuzz benchmark); a config's
+# `languages:` list turns on Python, Go, Rust, Java, JavaScript, TypeScript (parse_multi.py).
+ENABLED = {"c", "cpp"}
+MULTI = {"python", "go", "rust", "java", "javascript", "typescript", "tsx"}
+
+
+def enable_languages(langs) -> None:
+    ENABLED.clear()
+    for lang in langs:
+        ENABLED.update({"typescript", "tsx"} if lang == "typescript" else {lang})
+
+
 def language_for(path: str) -> str | None:
     dot = path.rfind(".")
     ext = path[dot:].lower() if dot >= 0 else ""
     if ext in C_EXT:
-        return "c"
+        return "c" if "c" in ENABLED else None
     if ext in CPP_EXT:
-        return "cpp"
+        return "cpp" if "cpp" in ENABLED else None
+    if ENABLED & MULTI:
+        from .parse_multi import language_of
+        lang = language_of(path)
+        return lang if lang in ENABLED else None
     return None
 
 
@@ -221,6 +237,9 @@ def parse_functions(source: bytes, path: str) -> list[Function]:
     lang = language_for(path)
     if lang is None:
         return []
+    if lang in MULTI:
+        from .parse_multi import parse_functions_multi
+        return parse_functions_multi(source, path, lang)
     if _engine is not None and USE_ENGINE["on"]:
         return [Function(**d) for d in _engine.parse(blank_lone_macros(source), lang)]
     return parse_functions_py(source, path, lang)
