@@ -5,6 +5,7 @@ repo: https://github.com/harfbuzz/harfbuzz
 oss_fuzz_project: harfbuzz
 harness_dir: test/fuzzing
 library_sources: ["src/harfbuzz.cc", "src/hb-subset*.cc", "src/graph/*.cc", "src/hb-depend.cc"]  # core amalgamation + subset units
+exclude_sources: ["src/graph/test-*", "src/*-test*"]  # newer trees ship unit tests with main() there
 include_dirs: ["src"]
 harness_includes: ["test/fuzzing", "test/api"]
 defines: []

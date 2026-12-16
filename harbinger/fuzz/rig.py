@@ -7,6 +7,7 @@ for a human to review.
 """
 from __future__ import annotations
 
+import fnmatch
 import glob
 import hashlib
 import os
@@ -50,6 +51,7 @@ class Recipe:
     harness_dir: str | None = None  # harnesses kept in the project's own tree (relative to it), not in oss-fuzz
     cflags: list[str] = field(default_factory=list)  # extra compile flags, e.g. -std=c++11
     harness_includes: list[str] = field(default_factory=list)  # extra include dirs for harnesses only
+    exclude_sources: list[str] = field(default_factory=list)  # globs (relative) dropped from library_sources
 
     def harnesses_in(self, src: Path, oss_fuzz_dir: Path) -> Path:
         """Directory holding the harness sources for this checkout."""
@@ -68,6 +70,8 @@ def compile_commands(r: Recipe, src: Path, harness_dir: Path, build: Path, cc: s
     cmds, objs = [], []
     for pattern in r.library_sources:
         for c in sorted(glob.glob(str(src / pattern))):
+            if any(fnmatch.fnmatch(str(Path(c).relative_to(src)), x) for x in r.exclude_sources):
+                continue  # e.g. unit-test files with their own main()
             o = build / "obj" / (Path(c).name + ".o")
             comp = cxx if c.endswith((".cc", ".cpp", ".cxx")) else cc
             cmds.append([comp, *SAN_FLAGS, "-fsanitize=fuzzer-no-link", *inc, "-c", c, "-o", str(o)])

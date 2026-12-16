@@ -43,6 +43,8 @@ jobs:
       ossfuzz: ${{ steps.p.outputs.ossfuzz }}
       recipe: ${{ steps.p.outputs.recipe }}
       arms: ${{ steps.p.outputs.arms }}
+      seconds: ${{ steps.p.outputs.seconds }}
+      trials: ${{ steps.p.outputs.trials }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -60,7 +62,10 @@ jobs:
           r = yaml.safe_load(open(recipe))
           name = r["project"].split("/")[-1]
           n = len(json.load(open(f"configs/fuzz/rediscovery/{name}.json")))
-          print("bugs=" + json.dumps(list(range(n))))
+          # `bugs:` in the request reruns only those bug indices; other bugs keep their committed rows
+          print("bugs=" + json.dumps(req.get("bugs") or list(range(n))))
+          print("seconds=" + str("${{ inputs.seconds }}" or req.get("seconds") or 600))
+          print("trials=" + str("${{ inputs.trials }}" or req.get("trials") or 3))
           print("name=" + name)
           print("repo=" + r["repo"])
           print("bare=" + r["project"].replace("/", "__") + ".git")
@@ -96,7 +101,7 @@ jobs:
           rm -f results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.csv
           python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
             --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --bug-index ${{ matrix.bug }} \
-            --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }} --arms ${{ inputs.arms || needs.plan.outputs.arms }} --tag ci
+            --seconds ${{ needs.plan.outputs.seconds }} --trials ${{ needs.plan.outputs.trials }} --arms ${{ inputs.arms || needs.plan.outputs.arms }} --tag ci
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -126,14 +131,20 @@ jobs:
           python - <<'PY'
           import glob, pandas as pd
           name = "${{ needs.plan.outputs.name }}"
+          import os
+          out = f"results/fuzz/rediscovery/{name}_ci.csv"
           parts = [pd.read_csv(f) for f in sorted(glob.glob(f"parts/**/{name}_ci.csv", recursive=True))]
           if parts:
-              pd.concat(parts).to_csv(f"results/fuzz/rediscovery/{name}_ci.csv", index=False)
+              new = pd.concat(parts)
+              if os.path.exists(out):  # keep committed rows for bugs this run did not redo
+                  old = pd.read_csv(out)
+                  new = pd.concat([old[~old["vuln_id"].isin(new["vuln_id"])], new])
+              new.to_csv(out, index=False)
           PY
           git clone --bare ${{ needs.plan.outputs.repo }} .cache/repos/${{ needs.plan.outputs.bare }}
           python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
             --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --tag ci --report-only \
-            --seconds ${{ inputs.seconds || '600' }} --trials ${{ inputs.trials || '3' }}
+            --seconds ${{ needs.plan.outputs.seconds }} --trials ${{ needs.plan.outputs.trials }}
           git config user.name "harbinger-bot"
           git config user.email "harbinger-bot@users.noreply.github.com"
           git add results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.*
