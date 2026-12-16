@@ -108,7 +108,7 @@
 
   // Router: one view at a time, chosen by the URL hash.
   function route() {
-    const id = (location.hash || "#time-machine").slice(1);
+    const id = (location.hash || "#overview").slice(1);
     const view = document.getElementById(id);
     if (!view || !view.classList.contains("view")) return;
     document.querySelectorAll("main.view").forEach((m) => (m.hidden = m !== view));

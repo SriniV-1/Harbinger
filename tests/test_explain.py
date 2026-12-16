@@ -3,9 +3,9 @@ from harbinger.forecast.explain import describe, reasons
 
 def test_describe_plain_features():
     assert describe("fn_sec_fixes_all", 3.0) == "3 earlier security fixes in this function"
-    assert describe("fuzz_reachable", 1.0) == "reachable from a fuzz harness: yes"
+    assert describe("fuzz_reachable", 1.0) == "reachable by automated security tests: yes"
     assert describe("pct_fn_cyclomatic", 0.99) == "function ranks in the top 1% of the project for: complexity"
-    assert "functions that call it" in describe("caller_max_n_mem_calls", 12.0)
+    assert describe("caller_max_n_mem_calls", 12.0) == "Code that uses it (the riskiest piece): 12 memory calls (memcpy, malloc, ...)"
     assert describe("unknown_feature", 2.5) == "unknown feature = 2.50"
 
 

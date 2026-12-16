@@ -147,3 +147,21 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .why i { display: block; height: 6px; border-radius: 3px; background: var(--axis); justify-self: end; }
 .arrow.up { color: var(--patch); } .arrow.down { color: var(--ink-2); }
 .past { padding-left: 18px; font-size: 13px; color: var(--ink-2); } .past b { color: var(--ink); }
+/* Overview */
+.hero { padding: 26px 0 8px; } h1.big { font-size: 40px; max-width: 900px; }
+.hero .lede { font-size: 17px; }
+.ov-chart h2 { font-size: 18px; max-width: 760px; }
+.bars { margin-top: 16px; }
+.bar-row { display: grid; grid-template-columns: minmax(180px, 300px) 1fr 130px; gap: 14px; align-items: center; padding: 10px 0; }
+.bar-row .bl { font-size: 14px; } .bar-row .bt { background: #222; border-radius: 4px; height: 22px; }
+.bar-row .bf { height: 22px; border-radius: 0 4px 4px 0; } .bf.s4 { background: #5a5a5a; }
+.bar-row .bv b { font-size: 20px; display: block; } .bar-row .bv span { color: var(--ink-2); font-size: 12px; }
+.ov-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 18px 0; }
+.ov-steps div { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; color: var(--ink-2); font-size: 14px; line-height: 1.5; }
+.ov-steps b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+.ov-steps .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 13px; margin-bottom: 8px; }
+.ov-tiles { margin-top: 6px; }
+.ov-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 6px 0 30px; }
+.ov-cards a { background: var(--surface); border: 1px solid var(--ring); border-radius: 12px; padding: 16px; color: var(--ink-2); text-decoration: none; font-size: 14px; line-height: 1.5; }
+.ov-cards a:hover { border-color: var(--accent); } .ov-cards b { display: block; color: var(--ink); font-size: 16px; margin-bottom: 4px; }
+@media (max-width: 760px) { .ov-steps, .ov-cards { grid-template-columns: 1fr; } h1.big { font-size: 28px; } .bar-row { grid-template-columns: 1fr; } }

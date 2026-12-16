@@ -5,7 +5,7 @@
   const cache = {};
   const slug = (p) => p.replace("/", "__");
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const KIND = { crash: "crashed under a fuzzer", patch: "got a security fix", both: "crashed under a fuzzer and got a security fix" };
+  const KIND = { crash: "crashed in automated security testing", patch: "got a security fix", both: "crashed in automated security testing and got a security fix" };
   const pctTxt = (r, n) => { const q = (100 * r) / n; return q < 0.1 ? "top 0.1%" : q < 1 ? `top ${q.toFixed(1)}%` : `top ${Math.round(q)}%`; };
   const fmtD = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
 
@@ -62,16 +62,16 @@
       <p class="eyebrow">${esc(project)}</p>
       <h3><code>${esc(name)}</code></h3>
       <p class="muted small">${esc(path)} · <a href="https://github.com/${project}/blob/HEAD/${encodeURI(path)}" target="_blank" rel="noopener">file today on GitHub</a></p>
-      ${here ? `<div class="bigrank"><b>#${here[1].toLocaleString()}</b> of ${here[2].toLocaleString()} functions on ${fmtD(d.dates[di])} <span class="muted">(${pctTxt(here[1], here[2])}, risk ${(100 * here[3]).toFixed(1)}%)</span></div>` : ""}
+      ${here ? `<div class="bigrank"><b>#${here[1].toLocaleString()}</b> riskiest of ${here[2].toLocaleString()} in this project on ${fmtD(d.dates[di])} <span class="muted">(${pctTxt(here[1], here[2])})</span></div>` : ""}
       ${happened}
-      <h4>Rank on every forecast date</h4>
+      <h4>How its risk ranking changed over time</h4>
       ${chart(f, d.dates, di, revealed)}
-      <p class="hint">Higher is riskier. Large dots: dates after which it ${revealed ? "actually failed" : "failed (shown up to today's date)"}.</p>
-      <h4>Why it ranked here</h4>
+      <p class="hint">Higher on the chart = nearer the top of Harbinger's list. Big dots mark the times it broke soon after.</p>
+      <h4>Why Harbinger flagged it</h4>
       ${why.length ? `<ul class="why">${why.map((w) => `<li><span class="arrow ${w.up ? "up" : "down"}">${w.up ? "▲" : "▼"}</span><span>${esc(w.text)}</span><i style="width:${(70 * w.weight) / max}px"></i></li>`).join("")}</ul>
-        <p class="hint">Largest feature contributions to this forecast (TreeSHAP); ▲ raised the risk, ▼ lowered it.</p>`
-        : `<p class="hint">Reasons are saved for each project's top 25 and for every function that failed.</p>`}
-      ${past ? `<h4>Failure history</h4><ul class="past">${past}</ul>` : ""}`;
+        <p class="hint">The biggest factors behind this score: ▲ made it look riskier, ▼ made it look safer.</p>`
+        : `<p class="hint">Reasons are kept for each project's top 25 and for everything that broke.</p>`}
+      ${past ? `<h4>Times it broke</h4><ul class="past">${past}</ul>` : ""}`;
   }
 
   function drawWatch() {

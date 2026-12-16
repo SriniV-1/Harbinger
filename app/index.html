@@ -3,27 +3,61 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Harbinger · Time Machine</title>
+<title>Harbinger · predicting the next security bug</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header class="top">
   <div class="brand"><span class="mark">◆</span> HARBINGER</div>
   <nav>
-    <a href="#time-machine" class="on">Time Machine</a>
+    <a href="#overview" class="on">Overview</a>
+    <a href="#time-machine">Time Machine</a>
     <a href="#wrong-answer">The Wrong Answer</a>
     <a href="#lab" class="soon" title="Coming next">Experiment Lab</a>
     <a href="#ledger">Ledger</a>
   </nav>
 </header>
 
-<main id="time-machine" class="view">
+<main id="overview" class="view">
+  <section class="hero">
+    <p class="eyebrow">Harbinger</p>
+    <h1 class="big">Predicting where the next security bug will appear, before anyone finds it.</h1>
+    <p class="lede">Software teams can't check every line of code. Harbinger reads a project's code and its history,
+      ranks every piece of it by how likely it is to break next, and then checks itself against what actually broke.</p>
+  </section>
+
+  <section class="card ov-chart">
+    <h2>If you could only check the riskiest 1% of the code, how many of the next security bugs would you catch?</h2>
+    <div id="ov-bars" class="bars" role="img" aria-label="Share of later failures caught in the top 1%"></div>
+    <p class="hint" id="ov-note"></p>
+  </section>
+
+  <section class="ov-steps">
+    <div><span class="n">1</span><b>Read</b>It studies the code and its history: what was fixed before, what changes often, and what connects to what.</div>
+    <div><span class="n">2</span><b>Rank</b>It scores every function by how likely it is to have a security bug in the next 90 days.</div>
+    <div><span class="n">3</span><b>Check</b>It's tested only on the past it could not see. Every week, a new forecast is locked in public before the future arrives.</div>
+  </section>
+
+  <section class="tiles ov-tiles">
+    <div class="tile"><div class="v" id="ov-preds">—</div><div class="k">predictions tested against real history</div></div>
+    <div class="tile"><div class="v" id="ov-proj">—</div><div class="k">open-source projects (curl, HarfBuzz, wolfSSL, ...)</div></div>
+    <div class="tile"><div class="v" id="ov-fails">—</div><div class="k">real security failures it was scored on</div></div>
+    <div class="tile"><div class="v">Weekly</div><div class="k">new forecasts, locked so they can't be changed later</div></div>
+  </section>
+
+  <section class="ov-cards">
+    <a href="#time-machine"><b>Time Machine →</b>Go back to any date, see Harbinger's watch list, then reveal what broke next.</a>
+    <a href="#wrong-answer"><b>The Wrong Answer →</b>Why the usual way of grading these predictions hides what works.</a>
+    <a href="#ledger"><b>The Ledger →</b>This week's locked-in predictions, and a one-click check that nobody changed them.</a>
+  </section>
+</main>
+<main id="time-machine" class="view" hidden>
   <section class="intro">
     <p class="eyebrow">Time Machine</p>
     <h1>It's <span id="date-big">—</span>. Harbinger can only see the past.</h1>
-    <p class="lede">Every function in <span id="n-projects">24</span> open-source C/C++ projects was ranked by how likely it is to
-      crash under fuzzing or need a security fix in the next 90 days. The model was trained only on data from before this date.
-      Press <b>Reveal the future</b> to see what actually broke.</p>
+    <p class="lede">Pick a date. Harbinger ranked every function (a small named piece of code) in <span id="n-projects">24</span> open-source
+      projects by how likely it was to break in the next 90 days, using only what was known on that date.
+      Press <b>Reveal the future</b> to see what actually broke, and where Harbinger had ranked it.</p>
     <p class="headline" id="headline"></p>
   </section>
 
@@ -34,8 +68,8 @@
     </label>
     <div class="seg" role="radiogroup" aria-label="Ranking">
       <button data-r="harbinger" class="on" role="radio" aria-checked="true">Harbinger</button>
-      <button data-r="history_size" role="radio" aria-checked="false">Past fixes, then size</button>
-      <button data-r="size" role="radio" aria-checked="false">Biggest functions</button>
+      <button data-r="history_size" role="radio" aria-checked="false">Simple rule</button>
+      <button data-r="size" role="radio" aria-checked="false">Biggest code</button>
       <button data-r="random" role="radio" aria-checked="false">Random</button>
     </div>
     <button id="reveal" class="primary">Reveal the future</button>
@@ -52,14 +86,14 @@
 
   <section class="plot-wrap">
     <div class="plot-head">
-      <h2>Where each failure sat in the ranking made beforehand</h2>
+      <h2>Each dot is a piece of code that broke. How high had it been ranked beforehand?</h2>
       <div class="legend">
-        <span><i class="dot crash"></i>Crash site (fuzzer stack)</span>
-        <span><i class="dot patch"></i>Patch site (security fix)</span>
+        <span><i class="dot crash"></i>Crashed in automated security testing</span>
+        <span><i class="dot patch"></i>Got a security fix</span>
         <span><i class="dot both"></i>Both</span>
       </div>
     </div>
-    <p class="hint">Each row is a project; left is riskiest. A perfect forecast puts every dot against the left edge.</p>
+    <p class="hint">Each row is a project. Dots on the left were near the top of Harbinger's list (good); dots on the right were missed. Click a dot for its story.</p>
     <div id="plot" role="img" aria-label="Rank of each failing function per project"></div>
     <div id="tip" class="tip" hidden></div>
   </section>
@@ -164,6 +198,7 @@
 </aside>
 <script src="app.js"></script>
 <script src="drill.js"></script>
+<script src="overview.js"></script>
 <script src="wrong_answer.js"></script>
 <script src="ledger.js"></script>
 </body>

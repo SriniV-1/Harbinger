@@ -13,8 +13,8 @@ import math
 _PLAIN: dict[str, str] = {
     "loc": "{v} lines long",
     "n_params": "{v} parameters",
-    "cyclomatic": "cyclomatic complexity {v}",
-    "max_nesting": "nesting depth {v}",
+    "cyclomatic": "{v} decision points (ifs, loops, cases)",
+    "max_nesting": "logic nested {v} levels deep",
     "n_loops": "{v} loops",
     "n_calls": "{v} calls",
     "n_mem_calls": "{v} memory calls (memcpy, malloc, ...)",
@@ -31,28 +31,28 @@ _PLAIN: dict[str, str] = {
     "fan_in": "called from {v} places",
     "fan_out": "calls {v} other functions",
     "unresolved_calls": "{v} calls through pointers or macros",
-    "pagerank": "call-graph centrality {v}",
-    "fuzz_reachable": "reachable from a fuzz harness: {b}",
-    "fuzz_dist": "{v} calls away from a fuzz harness",
-    "fuzz_entries_reaching": "reached by {v} fuzz harnesses",
+    "pagerank": "how central it is in the program (score {v})",
+    "fuzz_reachable": "reachable by automated security tests: {b}",
+    "fuzz_dist": "{v} steps away from where automated tests feed in data",
+    "fuzz_entries_reaching": "reached by {v} automated tests",
     "proj_has_harness": "project has fuzz harnesses: {b}",
     "fn_sec_fixes_all": "{v} earlier security fixes in this function",
-    "fn_sec_decay": "recent security fixes in this function (weight {v})",
+    "fn_sec_decay": "recent security fixes in this function (recency score {v})",
     "name_sec_fixes_all": "{v} earlier security fixes in functions of the same name",
     "fn_days_since_fix": "{v} days since this function's last security fix",
     "fns_in_file": "{v} functions in its file",
-    "f_n_commits_all": "file changed in {v} commits",
-    "f_n_commits_365": "file changed in {v} commits in the past year",
-    "f_n_commits_90": "file changed in {v} commits in the past 90 days",
+    "f_n_commits_all": "its file was changed {v} times",
+    "f_n_commits_365": "its file was changed {v} times in the past year",
+    "f_n_commits_90": "its file was changed {v} times in the past 90 days",
     "f_n_authors_all": "{v} people have edited the file",
     "f_n_authors_365": "{v} people edited the file in the past year",
     "f_age_days": "file is {v} days old",
     "f_days_since_last": "{v} days since the file last changed",
     "f_sec_fixes_all": "{v} security fixes in the file",
     "f_sec_fixes_365": "{v} security fixes in the file in the past year",
-    "f_sec_decay": "recent security fixes in the file (weight {v})",
-    "f_dir_sec_decay": "recent security fixes in its directory (weight {v})",
-    "f_dir_commits_365": "{v} commits in its directory in the past year",
+    "f_sec_decay": "recent security fixes in its file (recency score {v})",
+    "f_dir_sec_decay": "recent security fixes in its folder (recency score {v})",
+    "f_dir_commits_365": "{v} changes in its folder in the past year",
     "f_proj_sec_365": "{v} security fixes in the project in the past year",
     "f_proj_files": "project has {v} files",
     "f_proj_commits_365": "{v} project commits in the past year",
@@ -73,7 +73,7 @@ _PCT_NOUN = {"loc": "length", "cyclomatic": "complexity", "fan_in": "number of c
              "sec_decay": "recent security fixes", "dir_sec_decay": "recent security fixes in its directory",
              "dir_commits_365": "directory activity in the past year", "n_authors_365": "authors in the past year",
              "age_days": "age", "days_since_last": "time since its last change"}
-_NEIGHBOR = {"callee": "functions it calls", "caller": "functions that call it", "hop2": "functions within two calls"}
+_NEIGHBOR = {"callee": "Code it uses", "caller": "Code that uses it", "hop2": "Nearby code"}
 
 
 def _fmt(v: float) -> str:
@@ -99,12 +99,10 @@ def describe(feature: str, value: float) -> str:
             return f"{what} ranks in the top {max(1, round(100 * (1 - value)))}% of the project for: {inner}"
     for pre, what in _NEIGHBOR.items():
         if feature.startswith(pre + "_"):
-            rest = feature[len(pre) + 1:]
-            stat, base = rest.split("_", 1)
-            inner = _PLAIN.get(base, base.replace("_", " "))
-            inner = (inner.replace("{v} ", "").replace(" {v}", "").replace("{v}", "").replace("{b}", "")
-                     .replace(" (weight)", " (recency-weighted)").strip(" :"))
-            return f"{'average' if stat == 'mean' else 'highest'} among {what}: {inner} = {_fmt(value)}"
+            stat, base = feature[len(pre) + 1:].split("_", 1)
+            tmpl = _PLAIN.get(base, base.replace("_", " ") + " {v}")
+            inner = tmpl.format(v=_fmt(value), b=b).replace("this function", "it").replace("its file", "their files")
+            return f"{what} ({'average' if stat == 'mean' else 'the riskiest piece'}): {inner}"
     return f"{feature.replace('_', ' ')} = {_fmt(value)}"
 
 
@@ -115,7 +113,9 @@ PROJECT_WIDE = {"f_proj_sec_365", "f_proj_files", "f_proj_commits_365", "proj_ha
 
 def reasons(why: list | None, n: int = 4) -> list[dict]:
     """Top-n within-project reasons as {text, up, weight}; weight is the share of their |contribution|."""
-    why = [w for w in (why or []) if w[0] not in PROJECT_WIDE]
+    # Also drop "nothing here raised the risk" (a zero value pushing the score up): true in the model's
+    # terms, but it reads as a contradiction to anyone without the math.
+    why = [w for w in (why or []) if w[0] not in PROJECT_WIDE and not (w[2] > 0 and not w[1])]
     if not why:
         return []
     total = sum(abs(c) for _, _, c in why) or 1.0

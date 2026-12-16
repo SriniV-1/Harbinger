@@ -1,6 +1,6 @@
 // Harbinger Time Machine: where did each failure sit in the ranking made before it happened?
 const state = { data: null, di: 0, ranking: "harbinger", revealed: false };
-const NAMES = { harbinger: "Harbinger", history_size: "Past fixes, then size", size: "Biggest functions", random: "Random" };
+const NAMES = { harbinger: "Harbinger", history_size: "Simple rule (past fixes, then size)", size: "Biggest code first", random: "Random" };
 const $ = (id) => document.getElementById(id);
 const fmtDate = (s) => new Date(s + "T00:00:00Z").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
 const TICK_LABEL = { 0.001: "0.1%", 0.01: "1%", 0.05: "5%", 0.1: "10%", 0.5: "50%", 1: "100%" };
@@ -38,6 +38,7 @@ async function load() {
   $("date").value = state.di;
   $("n-projects").textContent = new Set(state.data.dates.flatMap((d) => d.projects.map((p) => p.project))).size;
   draw();
+  if (window.drawOverview) window.drawOverview();
 }
 
 function current() { return state.data.dates[state.di]; }
@@ -139,7 +140,7 @@ function tip(e) {
   if (!el || el.classList.contains("hidden")) { $("tip").hidden = true; return; }
   const [i, j] = el.dataset.id.split(":").map(Number);
   const p = state.rows[i], f = p.failures[j];
-  const what = f.crash && f.patch ? "crashed under a fuzzer and was patched" : f.crash ? "appeared in a fuzzer crash stack" : "was changed by a security fix";
+  const what = f.crash && f.patch ? "crashed in automated testing and got a security fix" : f.crash ? "crashed in automated security testing" : "got a security fix";
   const ranks = Object.keys(NAMES).map((k) => `${NAMES[k]}: #${f.rank[k].toLocaleString()}`).join("<br>");
   $("tip").innerHTML = `<b>${f.name}</b> <span class="muted">${p.project} · ${f.path}</span><br>${what} within 90 days.<br>` +
     `<span class="muted">Rank of ${p.functions.toLocaleString()} functions, made beforehand:</span><br>${ranks}`;
