@@ -302,7 +302,8 @@ def main():
     for url in urls:
         slot = cache / "fdata" / (url.split("github.com/")[-1].replace("/", "__") + ".pkl")
         if slot.exists() and not args.rebuild:
-            frames.append(pickle.loads(slot.read_bytes()))
+            if not args.build_only:  # building only: no need to hold finished projects in memory
+                frames.append(pickle.loads(slot.read_bytes()))
             continue
         t0 = time.time()
         graphs: dict = {}
