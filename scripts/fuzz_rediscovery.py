@@ -159,6 +159,10 @@ def main() -> None:
     ap.add_argument("--tag", default="", help="suffix for the results files, e.g. loop")
     ap.add_argument("--loop-top", type=int, default=50, help="forecast functions the loop arm allocates over")
     ap.add_argument("--slice", type=int, default=60, help="loop arm slice length (seconds)")
+    ap.add_argument("--reach-sample", type=int, default=200, help="corpus inputs replayed to update reach")
+    ap.add_argument("--top-frac", type=float, default=0.0,
+                    help="aim the forecast and loop arms at this share of the ranking (e.g. 0.01 = top 1%%); "
+                         "overrides --top/--segments/--loop-top")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--max-bugs", type=int, default=0)
     ap.add_argument("--report-only", action="store_true", help="rebuild the report from the CSV and exit")
@@ -251,6 +255,9 @@ def main() -> None:
         rank_of_bug = (exported[b.vuln_id]["bug_rank"] if exported else
                        next((i + 1 for i, n in enumerate(ranking) if n in frames), None))
         n_seeds = sum(1 for _ in seeds.iterdir())
+        if a.top_frac:  # aim at the top share of the ranking, not a fixed handful
+            k = max(5, int(np.ceil(a.top_frac * len(ranking))))
+            a.top, a.segments, a.loop_top = 2 * k, k, k
         # top forecast functions this harness reaches, skipping hubs most inputs already run
         # (context setup, allocators, plugin lookup): focusing on those gives libFuzzer no direction
         forecast_foci = []
@@ -311,10 +318,22 @@ def main() -> None:
                 return rec
 
             def reach_of(arm):
+                # share of the current corpus that runs the arm's function, estimated on a fixed-size
+                # random sample: replaying the whole growing corpus after every slice made loop jobs
+                # spend more time probing than fuzzing (and hit the 6-hour limit)
                 corpus = rd / "corpus"
                 src_dir = corpus if corpus.exists() and any(corpus.iterdir()) else seeds
-                n = sum(1 for _ in src_dir.iterdir())
-                return max(focus_probe(harness, src_dir, arm.name, scratch=rd / "probe"), 0) / max(n, 1)
+                files = sorted(src_dir.iterdir())
+                if len(files) > a.reach_sample:
+                    pick = np.random.default_rng(len(files)).choice(len(files), a.reach_sample, replace=False)
+                    sample = rd / f"reach_sample_{len(files)}"
+                    sample.mkdir(parents=True, exist_ok=True)
+                    for i in pick:
+                        link = sample / files[i].name
+                        if not link.exists():
+                            link.symlink_to(files[i].resolve())
+                    src_dir, files = sample, [files[i] for i in pick]
+                return max(focus_probe(harness, src_dir, arm.name, scratch=rd / "probe"), 0) / max(len(files), 1)
 
             def attribute(rec, arms_):
                 names = {short_name(f) for _, c in rec["crashes"] for f in (c.frames[:3] if c else [])}

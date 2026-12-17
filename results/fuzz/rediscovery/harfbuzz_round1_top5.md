@@ -1,0 +1,35 @@
+# Rediscovering known bugs: harfbuzz/harfbuzz
+
+Each known OSS-Fuzz bug is fuzzed on the version just before its fix: 3 trials x 3600s per arm, same harness and seeds in every arm. 'Forecast' aims libFuzzer (-focus_function) at the top forecast functions from before the fix (up to 5, budget split evenly, shared corpus), skipping functions every seed input already runs; 'oracle' aims at the bug's own crash frame (an upper bound). libFuzzer runs in fork mode and keeps going after crashes, so shallow bugs in old versions do not end a trial. 'loop' is the closed loop: 60-second focused slices over the top forecast functions, each slice given to the function where a crash is still most likely after the fuzzing evidence so far.
+
+| arm | trials | rediscovered | other crash kinds | rate |
+|---|---|---|---|---|
+| none | 21 | 0 | 3.0 | 0% |
+| forecast | 21 | 0 | 3.0 | 0% |
+| oracle | 21 | 0 | 1.0 | 0% |
+| loop | 18 | 0 | 4.0 | 0% |
+
+Distinct bugs rediscovered at least once: none 0, forecast 0, oracle 0, loop 0 (of 7 bugs run).
+
+## How close each approach got
+
+Share of the fuzzer's final inputs that run the buggy function (higher = closer to the bug), mean over bugs; then, bug by bug, how often the approach beat plain fuzzing.
+
+| arm | mean closeness | bugs closer than none | bugs further | sign-test p |
+|---|---|---|---|---|
+| none | 0.298 | - | - | - |
+| forecast | 0.291 | 2 | 5 | 0.45 |
+| oracle | 0.550 | 7 | 0 | 0.02 |
+| loop | 0.210 | 4 | 2 | 0.69 |
+
+## Per bug
+
+- OSV-2023-376 (2023-05-05, UNKNOWN WRITE, subset <- dispatch <- GPOS_imp): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-458 (2023-06-04, Invalid-free, hb_free_impl <- _free_compiled_subset_glyphs <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-930 (2023-09-28, Heap-buffer-overflow READ 2, decompile_tuple_variations <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | serialize | hb_plan_subset_cff_fdselect | copy`; bug frame rank 33 of 5484 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-137 (2023-03-02, Heap-buffer-overflow READ 1, get_population <- sanitize <- dispat): harness hb-subset-fuzzer; forecast focus `will_overflow | hb_resolve_graph_overflows | serialize_subset | serialize | set_current_str`; bug frame rank 65 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3
+- OSV-2023-160 (2023-03-08, Global-buffer-overflow READ 2, apply_deltas_to_points): harness hb-draw-fuzzer; forecast focus `get_delta | unpack_points | hb_parse_double | evaluate | cff2_cs_interp_env_t`; bug frame rank 57 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-222 (2023-03-25, Heap-buffer-overflow READ 2, hb_subset_plan_t <- hb_subset_plan_create_or_fail <- hb_subset_or_fail): harness hb-subset-fuzzer; forecast focus `map_coords | will_overflow | hb_resolve_graph_overflows | serialize_subset | serialize`; bug frame rank 44 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-323 (2023-04-18, Heap-buffer-overflow WRITE 2, serialize <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+
+Skipped (no harness built): OSV-2026-53, OSV-2026-53, OSV-2026-53, OSV-2026-53

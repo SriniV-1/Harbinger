@@ -46,6 +46,7 @@ jobs:
       arms: ${{ steps.p.outputs.arms }}
       seconds: ${{ steps.p.outputs.seconds }}
       armsets: ${{ steps.p.outputs.armsets }}
+      extra: ${{ steps.p.outputs.extra }}
       trials: ${{ steps.p.outputs.trials }}
     steps:
       - uses: actions/checkout@v4
@@ -64,6 +65,7 @@ jobs:
           print("arms=" + arms)
           # one runner per (bug, arm) when `split_arms: true` (long trials: 4 arms x 3 h would pass
           # the 6-hour job limit); otherwise one runner per bug running every arm
+          print("extra=" + ("--top-frac " + str(req["top_frac"]) if req.get("top_frac") else ""))
           print("armsets=" + json.dumps(arms.split(",") if req.get("split_arms") else [arms]))
           r = yaml.safe_load(open(recipe))
           name = r["project"].split("/")[-1]
@@ -108,7 +110,7 @@ jobs:
           rm -f results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.csv
           python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
             --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --bug-index ${{ matrix.bug }} \
-            --seconds ${{ needs.plan.outputs.seconds }} --trials ${{ needs.plan.outputs.trials }} --arms ${{ matrix.arms }} --tag ci
+            --seconds ${{ needs.plan.outputs.seconds }} --trials ${{ needs.plan.outputs.trials }} --arms ${{ matrix.arms }} --tag ci ${{ needs.plan.outputs.extra }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -145,7 +147,12 @@ jobs:
               new = pd.concat(parts)
               if os.path.exists(out):  # keep committed rows for bugs this run did not redo
                   old = pd.read_csv(out)
-                  new = pd.concat([old[~old["vuln_id"].isin(new["vuln_id"])], new])
+                  # keep committed rows for (bug, approach) pairs this run did not redo
+                  done = set(zip(new["vuln_id"], new["arm"]))
+                  redone_bugs = set(new["vuln_id"])
+                  keep = [(v, r) not in done and not (r == "skipped" and v in redone_bugs)
+                          for v, r in zip(old["vuln_id"], old["arm"])]
+                  new = pd.concat([old[keep], new])
               new.to_csv(out, index=False)
           PY
           git clone --bare ${{ needs.plan.outputs.repo }} .cache/repos/${{ needs.plan.outputs.bare }}
