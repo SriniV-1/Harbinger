@@ -65,7 +65,9 @@ jobs:
           print("arms=" + arms)
           # one runner per (bug, arm) when `split_arms: true` (long trials: 4 arms x 3 h would pass
           # the 6-hour job limit); otherwise one runner per bug running every arm
-          print("extra=" + ("--top-frac " + str(req["top_frac"]) if req.get("top_frac") else ""))
+          extra = (["--top-frac", str(req["top_frac"])] if req.get("top_frac") else []) + \
+                  (["--weighted"] if req.get("weighted") else [])
+          print("extra=" + " ".join(extra))
           print("armsets=" + json.dumps(arms.split(",") if req.get("split_arms") else [arms]))
           r = yaml.safe_load(open(recipe))
           name = r["project"].split("/")[-1]

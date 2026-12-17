@@ -30,3 +30,10 @@ def test_closeness_table_counts_wins_against_plain_fuzzing():
                         "bug_reach_end": [0.1, 0.3, 0.2, 0.4]})
     t = "\n".join(fr.closeness_table(ran))
     assert "| oracle | 0.350 | 2 | 0 |" in t
+
+
+def test_focus_budget_weights_by_probability():
+    even = fr.focus_budget(["a", "b"], {"a": 0.9, "b": 0.1}, 1000, weighted=False)
+    assert even == [500, 500]
+    w = fr.focus_budget(["a", "b"], {"a": 0.9, "b": 0.1}, 1000, weighted=True)
+    assert w[0] > w[1] >= 250 and abs(sum(w) - 1000) <= 2

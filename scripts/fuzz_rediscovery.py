@@ -81,6 +81,20 @@ def public_label(crash) -> str:
     return "unlisted-" + hashlib.sha1(("|".join([crash.kind or ""] + fr)).encode()).hexdigest()[:10]
 
 
+def focus_budget(foci: list, prob: dict, seconds: int, weighted: bool, floor: float = 0.5) -> list[int]:
+    """Seconds per focus. Even split by default; weighted: in proportion to the forecast
+    probability, with every focus guaranteed `floor` of an even share (so a long tail of
+    low-probability functions still gets a look) and at least 20 s each."""
+    n = len(foci)
+    if not weighted or n < 2:
+        return [seconds // n] * n
+    p = np.array([max(prob.get(f, 0.0), 0.0) for f in foci], dtype=float)
+    if p.sum() <= 0:
+        return [seconds // n] * n
+    w = floor / n + (1 - floor) * p / p.sum()
+    return [max(20, int(seconds * x)) for x in w]
+
+
 def closeness_table(ran: pd.DataFrame) -> list[str]:
     """How close each approach got even when nothing crashed: the share of the final corpus that
     runs the bug's crash function ('bug_reach_end'), averaged over trials per bug, then compared
@@ -159,6 +173,8 @@ def main() -> None:
     ap.add_argument("--tag", default="", help="suffix for the results files, e.g. loop")
     ap.add_argument("--loop-top", type=int, default=50, help="forecast functions the loop arm allocates over")
     ap.add_argument("--slice", type=int, default=60, help="loop arm slice length (seconds)")
+    ap.add_argument("--weighted", action="store_true",
+                    help="forecast arm: split time by forecast probability instead of evenly")
     ap.add_argument("--reach-sample", type=int, default=200, help="corpus inputs replayed to update reach")
     ap.add_argument("--top-frac", type=float, default=0.0,
                     help="aim the forecast and loop arms at this share of the ranking (e.g. 0.01 = top 1%%); "
@@ -363,9 +379,9 @@ def main() -> None:
             if arm in LOOPS:
                 return go_loop(t, arm)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
-            seg = a.seconds // len(foci)
+            segs = focus_budget(foci, dict(scores), a.seconds, a.weighted and arm == "forecast")
             found_at, crashes, cov, offset, timed = None, [], None, 0.0, []
-            for focus in foci:  # the forecast arm splits its budget over its foci, sharing one corpus
+            for focus, seg in zip(foci, segs):  # the forecast arm splits its budget over its foci, one corpus
                 rec = run_one(harness, focus, seg, rd, seeds, None, keep_going=True)
                 for when, c in rec["crashes"]:
                     crashes.append(c)

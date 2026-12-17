@@ -1,14 +1,15 @@
 # Changing this file on main starts .github/workflows/rediscovery.yml (defaults: 600 s x 3 trials).
 # Bump `request` to start another run; `recipe` picks the project, `arms` the approaches,
 # `bugs` (optional) the bug indices to redo, `seconds`/`trials` the budget, `split_arms` one runner
-# per (bug, arm), `top_frac` the share of the forecast the forecast/loop arms aim at.
-# Quote `reason` (it is free text and may contain colons).
-request: 9
+# per (bug, arm), `top_frac` the share of the forecast the forecast/loop arms aim at, `weighted`
+# splits the forecast arm's time by forecast probability. Quote `reason`.
+request: 10
 recipe: configs/fuzz/harfbuzz.yaml
-arms: forecast,loop
-bugs: [5, 6, 8, 9, 11, 13, 16]
-seconds: 3600
+arms: none,forecast,oracle,loop
+bugs: [9, 11, 16]  # OSV-2023-323, OSV-2023-376, OSV-2023-930: where top-1% aiming got closest in round 2
+seconds: 14400
 trials: 3
 split_arms: true
 top_frac: 0.01
-reason: "HarfBuzz round 2, aiming at the whole top 1% of the forecast (~55 functions) with cheaper loop reach probes; plain and oracle arms keep their round-1 rows"
+weighted: true
+reason: "HarfBuzz round 3, 4-hour trials on the 3 bugs where aiming got closest; forecast time split by confidence"
