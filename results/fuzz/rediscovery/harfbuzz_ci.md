@@ -5,9 +5,9 @@ Each known OSS-Fuzz bug is fuzzed on the version just before its fix: 3 trials x
 | arm | trials | rediscovered | other crash kinds | rate |
 |---|---|---|---|---|
 | none | 21 | 0 | 3.0 | 0% |
-| forecast | 21 | 0 | 3.0 | 0% |
+| forecast | 21 | 0 | 8.0 | 0% |
 | oracle | 21 | 0 | 1.0 | 0% |
-| loop | 18 | 0 | 4.0 | 0% |
+| loop | 21 | 0 | 0.0 | 0% |
 
 Distinct bugs rediscovered at least once: none 0, forecast 0, oracle 0, loop 0 (of 7 bugs run).
 
@@ -18,18 +18,18 @@ Share of the fuzzer's final inputs that run the buggy function (higher = closer 
 | arm | mean closeness | bugs closer than none | bugs further | sign-test p |
 |---|---|---|---|---|
 | none | 0.298 | - | - | - |
-| forecast | 0.291 | 2 | 5 | 0.45 |
+| forecast | 0.314 | 6 | 1 | 0.12 |
 | oracle | 0.550 | 7 | 0 | 0.02 |
-| loop | 0.210 | 4 | 2 | 0.69 |
+| loop | 0.291 | 5 | 2 | 0.45 |
 
 ## Per bug
 
-- OSV-2023-376 (2023-05-05, UNKNOWN WRITE, subset <- dispatch <- GPOS_imp): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
-- OSV-2023-458 (2023-06-04, Invalid-free, hb_free_impl <- _free_compiled_subset_glyphs <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
-- OSV-2023-930 (2023-09-28, Heap-buffer-overflow READ 2, decompile_tuple_variations <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | serialize | hb_plan_subset_cff_fdselect | copy`; bug frame rank 33 of 5484 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
-- OSV-2023-137 (2023-03-02, Heap-buffer-overflow READ 1, get_population <- sanitize <- dispat): harness hb-subset-fuzzer; forecast focus `will_overflow | hb_resolve_graph_overflows | serialize_subset | serialize | set_current_str`; bug frame rank 65 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3
-- OSV-2023-160 (2023-03-08, Global-buffer-overflow READ 2, apply_deltas_to_points): harness hb-draw-fuzzer; forecast focus `get_delta | unpack_points | hb_parse_double | evaluate | cff2_cs_interp_env_t`; bug frame rank 57 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
-- OSV-2023-222 (2023-03-25, Heap-buffer-overflow READ 2, hb_subset_plan_t <- hb_subset_plan_create_or_fail <- hb_subset_or_fail): harness hb-subset-fuzzer; forecast focus `map_coords | will_overflow | hb_resolve_graph_overflows | serialize_subset | serialize`; bug frame rank 44 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
-- OSV-2023-323 (2023-04-18, Heap-buffer-overflow WRITE 2, serialize <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-376 (2023-05-05, UNKNOWN WRITE, subset <- dispatch <- GPOS_imp): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children | subset | assign_spaces | _create_font_for_instancing | recurse | map_coords | intersects | hb_plan_subset_cff_fdselect | intersects_class | compute_effective_value_formats | sanitize_values_stride_unsafe | plan_subset_encoding | will_overflow | sort_shortest_distance | serialize | copy_values | hb_subset_input_pin_axis_location | remap`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-458 (2023-06-04, Invalid-free, hb_free_impl <- _free_compiled_subset_glyphs <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children | subset | assign_spaces | _create_font_for_instancing | recurse | map_coords | intersects | hb_plan_subset_cff_fdselect | intersects_class | compute_effective_value_formats | sanitize_values_stride_unsafe | plan_subset_encoding | will_overflow | sort_shortest_distance | serialize | copy_values | hb_subset_input_pin_axis_location | remap`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-930 (2023-09-28, Heap-buffer-overflow READ 2, decompile_tuple_variations <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | serialize | hb_plan_subset_cff_fdselect | copy | _create_font_for_instancing | plan_subset_charset | intersected_class_glyphs | intersects_class | subset | glyph_for_gid | ClassDef_remap_and_serialize | plan_subset_encoding | process_op | intersected_classes | remap | flatten | init | _glyf_add_gid_and_children | collect_sids_in_dicts | hb_resolve_graph_overflows | langsys_collect_features | script_collect_features`; bug frame rank 33 of 5484 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-137 (2023-03-02, Heap-buffer-overflow READ 1, get_population <- sanitize <- dispat): harness hb-subset-fuzzer; forecast focus `will_overflow | hb_resolve_graph_overflows | serialize_subset | serialize | set_current_str | hb_parse_double | hb_plan_subset_cff_fdselect | intersects | subset | remap | intersects_class | closure_forV1 | intersected_classes | create | add_strike | closure_V0palette_indices | sanitize | plan_subset_encoding | is_lookup_visited | flatten`; bug frame rank 65 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-160 (2023-03-08, Global-buffer-overflow READ 2, apply_deltas_to_points): harness hb-draw-fuzzer; forecast focus `get_delta | unpack_points | hb_parse_double | evaluate | cff2_cs_interp_env_t | apply_deltas_to_points | sanitize`; bug frame rank 57 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-222 (2023-03-25, Heap-buffer-overflow READ 2, hb_subset_plan_t <- hb_subset_plan_create_or_fail <- hb_subset_or_fail): harness hb-subset-fuzzer; forecast focus `map_coords | will_overflow | hb_resolve_graph_overflows | serialize_subset | serialize | set_current_str | hb_parse_double | hb_plan_subset_cff_fdselect | intersects | subset | remap | intersects_class | closure_forV1 | intersected_classes | create | add_strike | closure_V0palette_indices | sanitize | collect_feature_substitutes_with_variations | hb_ot_var_normalize_coords | plan_subset_encoding | is_lookup_visited | flatten`; bug frame rank 44 of 5240 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
+- OSV-2023-323 (2023-04-18, Heap-buffer-overflow WRITE 2, serialize <- subset): harness hb-subset-fuzzer; forecast focus `_populate_subset_glyphs | create | hb_resolve_graph_overflows | process_op | _glyf_add_gid_and_children | subset | assign_spaces | _create_font_for_instancing | recurse | _get_hb_font_with_variations | map_coords | intersects | hb_plan_subset_cff_fdselect | intersects_class | compute_effective_value_formats | sanitize_values_stride_unsafe | plan_subset_encoding | will_overflow | sort_shortest_distance | serialize | copy_values | hb_subset_input_pin_axis_location | remap`; bug frame rank 28 of 5390 in forecast. Found: none 0/3, forecast 0/3, oracle 0/3, loop 0/3
 
 Skipped (no harness built): OSV-2026-53, OSV-2026-53, OSV-2026-53, OSV-2026-53
