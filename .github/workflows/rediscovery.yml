@@ -67,7 +67,8 @@ jobs:
           # the 6-hour job limit); otherwise one runner per bug running every arm
           extra = (["--top-frac", str(req["top_frac"])] if req.get("top_frac") else []) + \
                   (["--weighted"] if req.get("weighted") else []) + \
-                  (["--since", str(req["since"])] if req.get("since") else [])  # must match the exported forecasts
+                  (["--since", str(req["since"])] if req.get("since") else []) + \
+                  (["--value-profile"] if req.get("value_profile") else [])  # must match the exported forecasts
           print("extra=" + " ".join(extra))
           print("armsets=" + json.dumps(arms.split(",") if req.get("split_arms") else [arms]))
           r = yaml.safe_load(open(recipe))

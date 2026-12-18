@@ -37,3 +37,22 @@ def test_focus_budget_weights_by_probability():
     assert even == [500, 500]
     w = fr.focus_budget(["a", "b"], {"a": 0.9, "b": 0.1}, 1000, weighted=True)
     assert w[0] > w[1] >= 250 and abs(sum(w) - 1000) <= 2
+
+
+def test_hybrid_plan_interleaves_plain_slices():
+    foci, segs = fr.hybrid_plan(["a", "b"], [2400, 1200])
+    assert foci == [None, "a", None, "b"]
+    assert segs == [900, 1200, 900, 600]  # half plain, aimed keeps its 2:1 weighting
+    assert sum(segs) == 3600
+
+
+def test_value_profile_flag():
+    from pathlib import Path
+    from harbinger.fuzz import rig
+    rig.ENGINE["value_profile"] = True
+    try:
+        cmd = rig.fuzz_command(Path("/bin/true"), Path("c"), Path("a"), 10, None)
+        assert "-use_value_profile=1" in cmd
+    finally:
+        rig.ENGINE["value_profile"] = False
+    assert "-use_value_profile=1" not in rig.fuzz_command(Path("/bin/true"), Path("c"), Path("a"), 10, None)

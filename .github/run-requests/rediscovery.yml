@@ -3,14 +3,15 @@
 # `bugs` (optional) the bug indices to redo, `seconds`/`trials` the budget, `split_arms` one runner
 # per (bug, arm), `top_frac` the share of the forecast the forecast/loop arms aim at, `weighted`
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
-# the exported forecasts in configs/fuzz/rediscovery/<project>.json). Quote `reason`.
-request: 12
-recipe: configs/fuzz/quickjs.yaml
-arms: none,forecast,oracle,loop
-seconds: 3600
+# the exported forecasts in configs/fuzz/rediscovery/<project>.json), `value_profile` turns on
+# libFuzzer's value profile for every arm. Quote `reason`.
+request: 13
+recipe: configs/fuzz/lcms.yaml
+arms: none,forecast,hybrid,oracle,loop
+seconds: 1800
 trials: 3
 split_arms: true
 top_frac: 0.01
 weighted: true
-since: "2024-05-09"
-reason: "Third project, QuickJS: 11 known bugs since its fuzz harnesses moved in-tree, 1-hour trials"
+value_profile: true
+reason: "Little-CMS round 2: stronger engine (value profile, project dictionary), new hybrid arm (half plain, half aimed), 30-minute trials"

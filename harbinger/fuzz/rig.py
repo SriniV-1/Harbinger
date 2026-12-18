@@ -31,6 +31,10 @@ UBSAN_CHECKS = ("array-bounds,bool,builtin,enum,integer-divide-by-zero,null,obje
                 "return,returns-nonnull-attribute,shift,signed-integer-overflow,unreachable,vla-bound")
 SAN_FLAGS = ["-O1", "-g", "-fno-omit-frame-pointer", f"-fsanitize=address,{UBSAN_CHECKS}",
              f"-fno-sanitize-recover={UBSAN_CHECKS}"]
+# libFuzzer options every arm gets (set once per run, e.g. by scripts/fuzz_rediscovery.py):
+# value_profile adds comparison-operand distances as coverage, so the fuzzer climbs towards magic
+# numbers and checksums one byte at a time instead of guessing them whole
+ENGINE = {"value_profile": False}
 RUN_ENV = {"UBSAN_OPTIONS": "print_stacktrace=1:halt_on_error=1:silence_unsigned_overflow=1",
            "ASAN_OPTIONS": "detect_leaks=1:allocator_may_return_null=1"}
 
@@ -189,6 +193,8 @@ def fuzz_command(binary: Path, corpus: Path, artifacts: Path, seconds: int, focu
         cmd.append(f"-focus_function={name}")
     if dictionary and dictionary.exists():
         cmd.append(f"-dict={dictionary}")
+    if ENGINE["value_profile"]:
+        cmd.append("-use_value_profile=1")
     return cmd
 
 

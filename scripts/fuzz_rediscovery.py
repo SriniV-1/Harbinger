@@ -34,11 +34,11 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harbinger.fuzz.rig import Recipe, build, collect_seeds, focus_probe, run_one  # noqa: E402
+from harbinger.fuzz.rig import ENGINE, Recipe, build, collect_seeds, focus_probe, run_one  # noqa: E402
 from harbinger.code.graph import short_name  # noqa: E402
 from harbinger.fuzz.loop import Arm, run_loop  # noqa: E402
 
-ARMS = ("none", "forecast", "oracle", "loop", "loop_static", "loop_random")
+ARMS = ("none", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
 LOOPS = ("loop", "loop_static", "loop_random")
 
 
@@ -93,6 +93,21 @@ def focus_budget(foci: list, prob: dict, seconds: int, weighted: bool, floor: fl
         return [seconds // n] * n
     w = floor / n + (1 - floor) * p / p.sum()
     return [max(20, int(seconds * x)) for x in w]
+
+
+def hybrid_plan(foci: list, segs: list[int], plain_share: float = 0.5) -> tuple[list, list[int]]:
+    """Interleave plain (unaimed) slices with the aimed ones, one corpus throughout: aiming then
+    costs at most `1 - plain_share` of plain fuzzing's time, and the plain slices carry on from
+    whatever the aimed slices found (and the other way round). The aimed slices keep their
+    relative (e.g. confidence-weighted) shares of the aimed time."""
+    total = sum(segs)
+    aimed = [max(20, int(s * (1 - plain_share))) for s in segs]
+    plain = max(20, int(total * plain_share / max(len(foci), 1)))
+    out_f, out_s = [], []
+    for f, s in zip(foci, aimed):
+        out_f += [None, f]
+        out_s += [plain, s]
+    return out_f, out_s
 
 
 def closeness_table(ran: pd.DataFrame) -> list[str]:
@@ -179,6 +194,8 @@ def main() -> None:
     ap.add_argument("--top-frac", type=float, default=0.0,
                     help="aim the forecast and loop arms at this share of the ranking (e.g. 0.01 = top 1%%); "
                          "overrides --top/--segments/--loop-top")
+    ap.add_argument("--value-profile", action="store_true",
+                    help="libFuzzer -use_value_profile=1 for every arm (climbs towards magic values)")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--max-bugs", type=int, default=0)
     ap.add_argument("--report-only", action="store_true", help="rebuild the report from the CSV and exit")
@@ -192,6 +209,7 @@ def main() -> None:
     a = ap.parse_args()
 
     r = Recipe.load(a.recipe)
+    ENGINE["value_profile"] = a.value_profile
     name = r.project.split("/")[-1]
     repo = Path(".cache/repos") / (r.project.replace("/", "__") + ".git")
     harness_dir = Path(".cache/fuzzwork/oss-fuzz/projects") / r.oss_fuzz_project
@@ -311,7 +329,7 @@ def main() -> None:
             loop_sets["loop_random"] = [(n, flat, rc) for n, _, rc in cand]
         jobs = []
         for arm in arms_run:
-            foci = {"none": [None], "forecast": forecast_foci, "oracle": [oracle],
+            foci = {"none": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
                     **{k: [n for n, _, _ in v] for k, v in loop_sets.items()}}[arm]
             if not foci:
                 continue
@@ -383,7 +401,9 @@ def main() -> None:
             if arm in LOOPS:
                 return go_loop(t, arm)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
-            segs = focus_budget(foci, dict(scores), a.seconds, a.weighted and arm == "forecast")
+            segs = focus_budget(foci, dict(scores), a.seconds, a.weighted and arm in ("forecast", "hybrid"))
+            if arm == "hybrid":
+                foci, segs = hybrid_plan(foci, segs)
             found_at, crashes, cov, offset, timed = None, [], None, 0.0, []
             for focus, seg in zip(foci, segs):  # the forecast arm splits its budget over its foci, one corpus
                 rec = run_one(harness, focus, seg, rd, seeds, dct, keep_going=True)
@@ -397,7 +417,7 @@ def main() -> None:
                 for f in (rd / "crashes").iterdir():  # replay only this segment's new crashes next time
                     f.rename(f.with_name("seen-" + f.name)) if f.name.startswith("crash-") else None
             kinds = sorted({public_label(c) for c in crashes if c and c.frames and not matches(c, frames)})
-            return {**base, "arm": arm, "trial": t, "harness": harness.name, "focus": " | ".join(x or "" for x in foci),
+            return {**base, "arm": arm, "trial": t, "harness": harness.name, "focus": " | ".join(x for x in foci if x),
                     "bug_rank_in_forecast": rank_of_bug, "forecast_size": len(ranking),
                     "found": found_at is not None, "time_to_find": found_at, "seconds": round(offset, 1),
                     "cov": cov, "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
@@ -423,7 +443,9 @@ def write_report(df: pd.DataFrame, path: Path, project: str, a) -> None:
              "'oracle' aims at the bug's own crash frame (an upper bound). libFuzzer runs in fork mode and keeps "
              "going after crashes, so shallow bugs in old versions do not end a trial. "
              "'loop' is the closed loop: 60-second focused slices over the top forecast functions, each slice "
-             "given to the function where a crash is still most likely after the fuzzing evidence so far.", ""]
+             "given to the function where a crash is still most likely after the fuzzing evidence so far. "
+             "'hybrid' alternates plain slices (half the time) with the forecast arm's aimed slices on one corpus."
+             + (" Every arm runs with libFuzzer's value profile on." if getattr(a, "value_profile", False) else ""), ""]
     if len(ran):
         g = ran.groupby("arm").agg(trials=("found", "size"), found=("found", "sum"),
                                    other=("other_crash_kinds", "sum"))
