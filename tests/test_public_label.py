@@ -56,3 +56,8 @@ def test_value_profile_flag():
     finally:
         rig.ENGINE["value_profile"] = False
     assert "-use_value_profile=1" not in rig.fuzz_command(Path("/bin/true"), Path("c"), Path("a"), 10, None)
+
+
+def test_rare_score_prefers_thinly_reached_functions():
+    assert fr.rare_score(0.2, 0.9) < fr.rare_score(0.1, 0.1)
+    assert fr.rare_score(0.3, 0.0) == 0.3 and fr.rare_score(0.3, 1.5) == 0.0

@@ -95,6 +95,13 @@ def focus_budget(foci: list, prob: dict, seconds: int, weighted: bool, floor: fl
     return [max(20, int(seconds * x)) for x in w]
 
 
+def rare_score(p: float, reach: float) -> float:
+    """Forecast probability discounted by how much of the seed corpus already runs the function.
+    Functions most inputs reach get no direction from -focus_function, and crash sites cluster where
+    fuzzing coverage is new (newly reached functions: 4.8x the crash-site rate, coverage study)."""
+    return p * (1.0 - min(max(reach, 0.0), 1.0))
+
+
 def hybrid_plan(foci: list, segs: list[int], plain_share: float = 0.5) -> tuple[list, list[int]]:
     """Interleave plain (unaimed) slices with the aimed ones, one corpus throughout: aiming then
     costs at most `1 - plain_share` of plain fuzzing's time, and the plain slices carry on from
@@ -196,6 +203,8 @@ def main() -> None:
                          "overrides --top/--segments/--loop-top")
     ap.add_argument("--value-profile", action="store_true",
                     help="libFuzzer -use_value_profile=1 for every arm (climbs towards magic values)")
+    ap.add_argument("--prefer-rare", action="store_true",
+                    help="rank aim targets by forecast x (1 - share of seeds reaching them)")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--max-bugs", type=int, default=0)
     ap.add_argument("--report-only", action="store_true", help="rebuild the report from the CSV and exit")
@@ -298,13 +307,18 @@ def main() -> None:
             a.top, a.segments, a.loop_top = 2 * k, k, k
         # top forecast functions this harness reaches, skipping hubs most inputs already run
         # (context setup, allocators, plugin lookup): focusing on those gives libFuzzer no direction
-        forecast_foci = []
+        forecast_foci, reach_share = [], {}
         for n in dict.fromkeys(x for x in ranking[:a.top] if x):  # same short name = same focus target
             touched = focus_probe(harness, seeds, n)
             if 0 < touched <= a.hub_frac * n_seeds:
                 forecast_foci.append(n)
-            if len(forecast_foci) == a.segments:
+                reach_share[n] = touched / max(n_seeds, 1)
+            if len(forecast_foci) == (2 if a.prefer_rare else 1) * a.segments:
                 break
+        prob = dict(scores)
+        if a.prefer_rare:  # aim where the forecast is high but the seeds barely reach (the fuzzing frontier)
+            prob = {**prob, **{n: rare_score(prob.get(n, 0.0), reach_share[n]) for n in forecast_foci}}
+            forecast_foci = sorted(forecast_foci, key=lambda n: -prob[n])[:a.segments]
         def candidates(pool):  # functions the harness resolves, reached or not, minus hubs
             out, seen = [], set()
             for n, pr in pool:  # first (highest) score per name: overloads share one focus target
@@ -401,7 +415,7 @@ def main() -> None:
             if arm in LOOPS:
                 return go_loop(t, arm)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
-            segs = focus_budget(foci, dict(scores), a.seconds, a.weighted and arm in ("forecast", "hybrid"))
+            segs = focus_budget(foci, prob, a.seconds, a.weighted and arm in ("forecast", "hybrid"))
             if arm == "hybrid":
                 foci, segs = hybrid_plan(foci, segs)
             found_at, crashes, cov, offset, timed = None, [], None, 0.0, []
