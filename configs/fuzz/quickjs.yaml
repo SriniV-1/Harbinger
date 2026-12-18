@@ -8,6 +8,7 @@ oss_fuzz_project: quickjs
 harness_dir: fuzz
 library_sources: ["quickjs.c", "libregexp.c", "libunicode.c", "cutils.c", "libbf.c", "dtoa.c", "quickjs-libc.c", "fuzz/fuzz_common.c"]
 include_dirs: ["."]
+cflags: ["-Wno-error=incompatible-function-pointer-types"]  # some in-tree harnesses lag an API change by a few commits (module loader gained an argument); the loader is never called for the built-in std/os modules
 defines: ["_GNU_SOURCE", 'CONFIG_VERSION="fuzz"']
 harnesses:
   - fuzz_eval

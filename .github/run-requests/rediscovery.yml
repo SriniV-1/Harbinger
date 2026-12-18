@@ -4,7 +4,7 @@
 # per (bug, arm), `top_frac` the share of the forecast the forecast/loop arms aim at, `weighted`
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
 # the exported forecasts in configs/fuzz/rediscovery/<project>.json). Quote `reason`.
-request: 11
+request: 12
 recipe: configs/fuzz/quickjs.yaml
 arms: none,forecast,oracle,loop
 seconds: 3600
