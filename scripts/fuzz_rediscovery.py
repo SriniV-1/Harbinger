@@ -34,11 +34,11 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harbinger.fuzz.rig import ENGINE, Recipe, build, build_afl, run_afl, collect_seeds, focus_probe, run_one  # noqa: E402
+from harbinger.fuzz.rig import ENGINE, Recipe, build, build_afl, run_afl, run_ensemble, collect_seeds, focus_probe, run_one  # noqa: E402
 from harbinger.code.graph import short_name  # noqa: E402
 from harbinger.fuzz.loop import Arm, run_loop  # noqa: E402
 
-ARMS = ("none", "afl", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
+ARMS = ("none", "afl", "afl2", "afl_aim", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
 LOOPS = ("loop", "loop_static", "loop_random")
 
 
@@ -343,7 +343,7 @@ def main() -> None:
             loop_sets["loop_random"] = [(n, flat, rc) for n, _, rc in cand]
         jobs = []
         for arm in arms_run:
-            foci = {"none": [None], "afl": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
+            foci = {"none": [None], "afl": [None], "afl2": [None], "afl_aim": forecast_foci, "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
                     **{k: [n for n, _, _ in v] for k, v in loop_sets.items()}}[arm]
             if not foci:
                 continue
@@ -411,20 +411,28 @@ def main() -> None:
                     "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
 
         afl_bins = (build_afl(r, src, hdir, a.work / "build_afl" / parent[:12], jobs=a.jobs)
-                    if "afl" in arms_run else {})
+                    if {"afl", "afl2", "afl_aim"} & set(arms_run) else {})
 
-        def go_afl(t):
-            # plain AFL++ (with CmpLog) on the same harness and seeds: a second engine as a control
-            rd = a.work / "runs" / b.vuln_id / f"afl_{t}"
+        def go_afl(t, arm="afl", foci=None):
+            # afl: plain AFL++ (with CmpLog) on the same harness and seeds, one process.
+            # afl2: two AFL++ instances sharing a queue (the unaimed two-process control).
+            # afl_aim: AFL++ plus libFuzzer slices aimed at the forecast, sharing inputs both ways.
+            rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             if harness.name not in afl_bins:
-                return {**base, "arm": "afl", "trial": t, "harness": harness.name, "found": False,
+                return {**base, "arm": arm, "trial": t, "harness": harness.name, "found": False,
                         "note": "AFL++ build failed"}
             ab, cb = afl_bins[harness.name]
-            rec = run_afl(ab, cb, harness, a.seconds, rd, seeds, dct)
+            if arm == "afl":
+                rec = run_afl(ab, cb, harness, a.seconds, rd, seeds, dct)
+            else:
+                plan = None
+                if arm == "afl_aim":
+                    plan = list(zip(foci, focus_budget(foci, prob, a.seconds, a.weighted)))
+                rec = run_ensemble(ab, cb, harness, a.seconds, rd, seeds, dct, plan)
             timed = sorted(rec["crashes"], key=lambda x: x[0])
             found_at = next((w for w, c in timed if matches(c, frames)), None)
             kinds = sorted({public_label(c) for _, c in timed if c and c.frames and not matches(c, frames)})
-            return {**base, "arm": "afl", "trial": t, "harness": harness.name, "focus": "",
+            return {**base, "arm": arm, "trial": t, "harness": harness.name, "focus": " | ".join(foci or []),
                     "bug_rank_in_forecast": rank_of_bug, "forecast_size": len(ranking),
                     "found": found_at is not None, "time_to_find": found_at, "seconds": rec["seconds"],
                     "cov": rec["cov"], "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
@@ -434,8 +442,8 @@ def main() -> None:
             arm, t, foci = j
             if arm in LOOPS:
                 return go_loop(t, arm)
-            if arm == "afl":
-                return go_afl(t)
+            if arm in ("afl", "afl2", "afl_aim"):
+                return go_afl(t, arm, [f for f in foci if f])
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             segs = focus_budget(foci, prob, a.seconds, a.weighted and arm in ("forecast", "hybrid"))
             if arm == "hybrid":
@@ -480,7 +488,9 @@ def write_report(df: pd.DataFrame, path: Path, project: str, a) -> None:
              "going after crashes, so shallow bugs in old versions do not end a trial. "
              "'loop' is the closed loop: 60-second focused slices over the top forecast functions, each slice "
              "given to the function where a crash is still most likely after the fuzzing evidence so far. "
-             "'hybrid' alternates plain slices (half the time) with the forecast arm's aimed slices on one corpus."
+             "'hybrid' alternates plain slices (half the time) with the forecast arm's aimed slices on one corpus. "
+             "'afl' is plain AFL++ with CmpLog (one process); 'afl2' two AFL++ processes sharing a queue; "
+             "'afl_aim' AFL++ plus libFuzzer slices aimed at the forecast (two processes), sharing inputs both ways."
              + (" Every arm runs with libFuzzer's value profile on." if getattr(a, "value_profile", False) else ""), ""]
     if len(ran):
         g = ran.groupby("arm").agg(trials=("found", "size"), found=("found", "sum"),

@@ -177,10 +177,13 @@ def resolve_focus(binary: Path, name: str) -> str:
 
 
 def fuzz_command(binary: Path, corpus: Path, artifacts: Path, seconds: int, focus: str | None,
-                 dictionary: Path | None = None, keep_going: bool = False) -> list[str]:
+                 dictionary: Path | None = None, keep_going: bool = False,
+                 read_dirs: tuple[Path, ...] = ()) -> list[str]:
     """keep_going: fork mode that records each crash and carries on, so a shallow bug that
     fires in seconds does not end the run before a deeper one is reached."""
-    cmd = [str(binary), str(corpus), f"-max_total_time={seconds}", f"-artifact_prefix={artifacts}/",
+    # extra corpus directories are read at start-up only (new inputs go to the first): how a
+    # libFuzzer slice picks up what a partner engine found
+    cmd = [str(binary), str(corpus), *(str(d) for d in read_dirs if d.exists()), f"-max_total_time={seconds}", f"-artifact_prefix={artifacts}/",
            "-print_final_stats=1", "-timeout=10", "-rss_limit_mb=2048"]
     if keep_going:
         cmd += ["-fork=1", "-ignore_crashes=1", "-ignore_timeouts=1", "-ignore_ooms=1"]
@@ -307,14 +310,15 @@ def replay_artifacts(binary: Path, arts: Path, t0: float, limit: int = 60) -> li
 
 
 def run_one(binary: Path, focus: str | None, seconds: int, run_dir: Path, seeds: Path | None,
-            dictionary: Path | None, keep_going: bool = False) -> dict:
+            dictionary: Path | None, keep_going: bool = False, read_dirs: tuple[Path, ...] = ()) -> dict:
     corpus, arts = run_dir / "corpus", run_dir / "crashes"
     if seeds and seeds.exists() and not corpus.exists():
         shutil.copytree(seeds, corpus)
     corpus.mkdir(parents=True, exist_ok=True)
     arts.mkdir(parents=True, exist_ok=True)
     cmd = fuzz_command(binary.resolve(), corpus.resolve(), arts.resolve(), seconds, focus,
-                       dictionary.resolve() if dictionary else None, keep_going)
+                       dictionary.resolve() if dictionary else None, keep_going,
+                       tuple(d.resolve() for d in read_dirs))
     t0 = time.time()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=seconds + 300,
@@ -362,7 +366,7 @@ def summarize(records: list[dict]) -> dict[str, list[str]]:
 # build, so both engines' crashes are parsed and matched the same way.
 
 AFL_ENV = {"AFL_SKIP_CPUFREQ": "1", "AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES": "1", "AFL_NO_UI": "1",
-           "AFL_QUIET": "1", "AFL_NO_AFFINITY": "1",
+           "AFL_QUIET": "1", "AFL_NO_AFFINITY": "1", "AFL_SYNC_TIME": "1",  # sync every minute (default 30)
            "ASAN_OPTIONS": "abort_on_error=1:symbolize=0:detect_leaks=0:allocator_may_return_null=1",
            "UBSAN_OPTIONS": "halt_on_error=1:abort_on_error=1:silence_unsigned_overflow=1"}
 
@@ -452,3 +456,86 @@ def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: i
             "cov": int(stats["edges_found"]) if stats.get("edges_found", "").isdigit() else None,
             "execs": int(stats["execs_done"]) if stats.get("execs_done", "").isdigit() else None,
             "cmd": shlex.join(cmd)}
+
+
+def _afl_crashes(inst: Path, replay_bin: Path, cwd: Path, limit: int = 60) -> list[tuple[float, Crash]]:
+    cdir = inst / "crashes"
+    files = sorted((f for f in cdir.iterdir() if f.name.startswith("id:")),
+                   key=lambda f: afl_crash_time(f.name) or 0) if cdir.exists() else []
+    out = []
+    for f in files[:limit]:
+        try:
+            q = subprocess.run([str(replay_bin.resolve()), str(f.resolve())], capture_output=True, text=True,
+                               errors="replace", timeout=60, env=_env(), cwd=cwd)
+        except subprocess.TimeoutExpired:
+            continue
+        c = parse_report(q.stdout + q.stderr)
+        if c is not None:
+            out.append((afl_crash_time(f.name) or 0.0, c))
+    return out
+
+
+def run_ensemble(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: int, run_dir: Path,
+                 seeds: Path, dictionary: Path | None, partner: list[tuple[str | None, int]] | None) -> dict:
+    """Two fuzzers side by side for `seconds`, one shared pool of inputs. AFL++ main instance
+    (CmpLog) plus either a second AFL++ instance (partner=None: the unaimed control) or a series
+    of libFuzzer slices [(focus, seconds), ...] aimed at forecast functions. AFL++ imports the
+    libFuzzer corpus as a foreign queue (-F), and each libFuzzer slice starts from AFL++'s queue,
+    so whatever either engine finds, the other builds on. (libFuzzer's new inputs are published as
+    a pseudo AFL++ instance, out/lf/queue/id:NNNNNN, which the main instance syncs like a peer;
+    AFL++ 4.09's -F foreign queue was never imported in testing.)"""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    out = (run_dir / "afl").resolve()
+    lf_queue = out / "lf" / "queue"
+    lf_queue.mkdir(parents=True, exist_ok=True)
+    published: set[str] = set()
+    main = afl_command(afl_bin.resolve(), cmplog_bin.resolve() if cmplog_bin else None, seeds.resolve(), out,
+                       seconds, dictionary.resolve() if dictionary else None)
+    main[1:1] = ["-M", "main"]
+    env = {**os.environ, **AFL_ENV}
+    t0 = time.time()
+    procs = [subprocess.Popen(main, cwd=run_dir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
+    lf_crashes: list[tuple[float, Crash]] = []
+    if partner is None:
+        sec = afl_command(afl_bin.resolve(), None, seeds.resolve(), out, seconds,
+                          dictionary.resolve() if dictionary else None)
+        sec[1:1] = ["-S", "s1"]
+        procs.append(subprocess.Popen(sec, cwd=run_dir, env=env, stdout=subprocess.DEVNULL,
+                                      stderr=subprocess.DEVNULL))
+    else:
+        offset = 0.0
+        for focus, sl in partner:
+            if time.time() - t0 + 5 > seconds:
+                break
+            sl = int(min(sl, seconds - (time.time() - t0)))
+            rec = run_one(replay_bin, focus, sl, run_dir / "lfrun", seeds, dictionary, keep_going=True,
+                          read_dirs=(out / "main" / "queue",))
+            offset = time.time() - t0
+            for when, c in rec["crashes"]:
+                lf_crashes.append((round(offset - rec["seconds"] + when, 1), c))
+            for f in (run_dir / "lfrun" / "crashes").iterdir():
+                if f.name.startswith("crash-"):
+                    f.rename(f.with_name("seen-" + f.name))
+            for f in sorted((run_dir / "lfrun" / "corpus").iterdir()):  # hand new inputs to AFL++
+                if f.is_file() and f.name not in published:
+                    shutil.copy(f, lf_queue / f"id:{len(published):06d},src:lf")
+                    published.add(f.name)
+    for p in procs:
+        try:
+            p.wait(timeout=max(seconds - (time.time() - t0), 0) + 600)
+        except subprocess.TimeoutExpired:
+            p.kill()
+    crashes = sorted(lf_crashes + [x for inst in out.iterdir() if inst.is_dir() and inst.name != "lf"
+                                   for x in _afl_crashes(inst, replay_bin, run_dir)], key=lambda x: x[0])
+    corpus = run_dir / "corpus"
+    if not corpus.exists() and (out / "main" / "queue").exists():
+        corpus.mkdir()
+        for f in (out / "main" / "queue").iterdir():
+            if f.is_file():
+                shutil.copy(f, corpus / f"q{len(os.listdir(corpus))}")
+    edges = None
+    st = out / "main" / "fuzzer_stats"
+    if st.exists():
+        m = re.search(r"edges_found\s*:\s*(\d+)", st.read_text())
+        edges = int(m.group(1)) if m else None
+    return {"crashes": crashes, "harness": replay_bin.name, "seconds": round(time.time() - t0, 1), "cov": edges}
