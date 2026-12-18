@@ -61,3 +61,12 @@ def test_value_profile_flag():
 def test_rare_score_prefers_thinly_reached_functions():
     assert fr.rare_score(0.2, 0.9) < fr.rare_score(0.1, 0.1)
     assert fr.rare_score(0.3, 0.0) == 0.3 and fr.rare_score(0.3, 1.5) == 0.0
+
+
+def test_afl_crash_time_and_command():
+    from pathlib import Path
+    from harbinger.fuzz import rig
+    assert rig.afl_crash_time("id:000000,sig:06,src:000012,time:15134,execs:5758,op:havoc") == 15.1
+    assert rig.afl_crash_time("README.txt") is None
+    cmd = rig.afl_command(Path("a"), Path("c"), Path("s"), Path("o"), 60)
+    assert cmd[:3] == ["afl-fuzz", "-V", "60"] and "-c" in cmd and cmd[-2:] == ["--", "a"]

@@ -34,11 +34,11 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from harbinger.fuzz.rig import ENGINE, Recipe, build, collect_seeds, focus_probe, run_one  # noqa: E402
+from harbinger.fuzz.rig import ENGINE, Recipe, build, build_afl, run_afl, collect_seeds, focus_probe, run_one  # noqa: E402
 from harbinger.code.graph import short_name  # noqa: E402
 from harbinger.fuzz.loop import Arm, run_loop  # noqa: E402
 
-ARMS = ("none", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
+ARMS = ("none", "afl", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
 LOOPS = ("loop", "loop_static", "loop_random")
 
 
@@ -343,7 +343,7 @@ def main() -> None:
             loop_sets["loop_random"] = [(n, flat, rc) for n, _, rc in cand]
         jobs = []
         for arm in arms_run:
-            foci = {"none": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
+            foci = {"none": [None], "afl": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
                     **{k: [n for n, _, _ in v] for k, v in loop_sets.items()}}[arm]
             if not foci:
                 continue
@@ -410,10 +410,32 @@ def main() -> None:
                     "crash_log": crash_log(st["timed"]),
                     "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
 
+        afl_bins = (build_afl(r, src, hdir, a.work / "build_afl" / parent[:12], jobs=a.jobs)
+                    if "afl" in arms_run else {})
+
+        def go_afl(t):
+            # plain AFL++ (with CmpLog) on the same harness and seeds: a second engine as a control
+            rd = a.work / "runs" / b.vuln_id / f"afl_{t}"
+            if harness.name not in afl_bins:
+                return {**base, "arm": "afl", "trial": t, "harness": harness.name, "found": False,
+                        "note": "AFL++ build failed"}
+            ab, cb = afl_bins[harness.name]
+            rec = run_afl(ab, cb, harness, a.seconds, rd, seeds, dct)
+            timed = sorted(rec["crashes"], key=lambda x: x[0])
+            found_at = next((w for w, c in timed if matches(c, frames)), None)
+            kinds = sorted({public_label(c) for _, c in timed if c and c.frames and not matches(c, frames)})
+            return {**base, "arm": "afl", "trial": t, "harness": harness.name, "focus": "",
+                    "bug_rank_in_forecast": rank_of_bug, "forecast_size": len(ranking),
+                    "found": found_at is not None, "time_to_find": found_at, "seconds": rec["seconds"],
+                    "cov": rec["cov"], "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
+                    "crash_log": crash_log(timed), "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
+
         def go(j):
             arm, t, foci = j
             if arm in LOOPS:
                 return go_loop(t, arm)
+            if arm == "afl":
+                return go_afl(t)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             segs = focus_budget(foci, prob, a.seconds, a.weighted and arm in ("forecast", "hybrid"))
             if arm == "hybrid":

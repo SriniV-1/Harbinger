@@ -207,6 +207,14 @@ def _env() -> dict[str, str]:
     return {**os.environ, **RUN_ENV}
 
 
+def _probe_env() -> dict[str, str]:
+    """Reach probes count which inputs run a function; a leak report would end the pass early
+    (AFL++ runs without leak checking, so its queue can hold inputs that leak)."""
+    env = _env()
+    env["ASAN_OPTIONS"] = env["ASAN_OPTIONS"].replace("detect_leaks=1", "detect_leaks=0")
+    return env
+
+
 def collect_seeds(r: Recipe, src: Path, dest: Path) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     patterns = [str(src / p) for p in r.seeds] + list(r.local_seeds)
@@ -253,7 +261,7 @@ def focus_probe(binary: Path, seeds: Path, focus: str, timeout: int = 120, scrat
         for _ in range(retries):
             p = subprocess.run([str(binary.resolve()), str(_probe_dir(seeds, scratch).resolve()), "-runs=0",
                                 f"-focus_function={cand}", f"-artifact_prefix={scratch}/"], cwd=scratch,
-                               capture_output=True, text=True, errors="replace", timeout=timeout, env=_env())
+                               capture_output=True, text=True, errors="replace", timeout=timeout, env=_probe_env())
             log = p.stdout + p.stderr
             if not focus_was_set(log):
                 break
@@ -345,3 +353,102 @@ def run_pairs(pairs: list[tuple[Path, str | None]], seconds: int, out: Path, see
 def summarize(records: list[dict]) -> dict[str, list[str]]:
     pairs = [(f"{r['harness']}:{r['target']}", r["crash"]) for r in records if isinstance(r["crash"], Crash)]
     return dedupe(pairs)
+
+
+# --- AFL++ as a second engine -------------------------------------------------------------------
+# The same libFuzzer-style harnesses, compiled with afl-clang-fast (AFL++'s driver replaces
+# -fsanitize=fuzzer), plus a CmpLog build that records comparison operands so AFL++ can solve
+# magic values and checksums ("input-to-state" mutation). Crashes are replayed on the libFuzzer
+# build, so both engines' crashes are parsed and matched the same way.
+
+AFL_ENV = {"AFL_SKIP_CPUFREQ": "1", "AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES": "1", "AFL_NO_UI": "1",
+           "AFL_QUIET": "1", "AFL_NO_AFFINITY": "1",
+           "ASAN_OPTIONS": "abort_on_error=1:symbolize=0:detect_leaks=0:allocator_may_return_null=1",
+           "UBSAN_OPTIONS": "halt_on_error=1:abort_on_error=1:silence_unsigned_overflow=1"}
+
+
+def build_afl(r: Recipe, src: Path, harness_dir: Path, out: Path, jobs: int = 4) -> dict[str, tuple[Path, Path]]:
+    """{harness: (afl binary, cmplog binary)} for the harnesses that built with both."""
+    bins: dict[str, dict[str, Path]] = {}
+    for variant, extra in (("afl", {}), ("cmplog", {"AFL_LLVM_CMPLOG": "1"})):
+        b = out / variant
+        (b / "obj").mkdir(parents=True, exist_ok=True)
+        (b / "bin").mkdir(parents=True, exist_ok=True)
+        cmds = compile_commands(r, src, harness_dir, b, cc="afl-clang-fast", cxx="afl-clang-fast++")
+        env = {**os.environ, "AFL_QUIET": "1", **extra}
+        n_lib = len(cmds) - len(r.harnesses)
+        running: list[subprocess.Popen] = []
+        for c in cmds[:n_lib]:
+            running.append(subprocess.Popen(c, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+            if len(running) >= jobs:
+                running.pop(0).wait()
+        for p in running:
+            p.wait()
+        for c in cmds[n_lib:]:
+            subprocess.run(c, env=env, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for p in (b / "bin").iterdir():
+            if os.access(p, os.X_OK):
+                bins.setdefault(p.name, {})[variant] = p
+    return {h: (v["afl"], v["cmplog"]) for h, v in bins.items() if len(v) == 2}
+
+
+def afl_command(afl_bin: Path, cmplog_bin: Path | None, seeds: Path, out: Path, seconds: int,
+                dictionary: Path | None = None) -> list[str]:
+    cmd = ["afl-fuzz", "-V", str(seconds), "-i", str(seeds), "-o", str(out), "-m", "none", "-t", "10000+"]
+    if cmplog_bin is not None:
+        cmd += ["-c", str(cmplog_bin), "-l", "2AT"]  # CmpLog with transforming solver
+    if dictionary and dictionary.exists():
+        cmd += ["-x", str(dictionary)]
+    return cmd + ["--", str(afl_bin)]
+
+
+def afl_crash_time(name: str) -> float | None:
+    """Seconds into the run, from AFL++'s crash file name (…,time:15134,… is in milliseconds)."""
+    m = re.search(r"time:(\d+)", name)
+    return round(int(m.group(1)) / 1000, 1) if m else None
+
+
+def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: int, run_dir: Path,
+            seeds: Path, dictionary: Path | None = None, limit: int = 60) -> dict:
+    """One AFL++ trial. The queue is copied to run_dir/corpus at the end (for closeness)."""
+    out = run_dir / "afl"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    cmd = afl_command(afl_bin.resolve(), cmplog_bin.resolve() if cmplog_bin else None, seeds.resolve(),
+                      out.resolve(), seconds, dictionary.resolve() if dictionary else None)
+    t0 = time.time()
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=seconds + 600,
+                           env={**os.environ, **AFL_ENV}, cwd=run_dir)
+        log = p.stdout[-20000:] + p.stderr[-20000:]
+    except subprocess.TimeoutExpired:
+        log = "timeout"
+    (run_dir / "log.txt").write_text(log)
+    inst = out / "default"
+    crashes = []
+    cdir = inst / "crashes"
+    files = sorted((f for f in cdir.iterdir() if f.name.startswith("id:")),
+                   key=lambda f: afl_crash_time(f.name) or 0) if cdir.exists() else []
+    for f in files[:limit]:
+        try:
+            q = subprocess.run([str(replay_bin.resolve()), str(f.resolve())], capture_output=True, text=True,
+                               errors="replace", timeout=60, env=_env(), cwd=run_dir)
+        except subprocess.TimeoutExpired:
+            continue
+        c = parse_report(q.stdout + q.stderr)
+        if c is not None:
+            crashes.append((afl_crash_time(f.name) or 0.0, c))
+    corpus = run_dir / "corpus"
+    if (inst / "queue").exists() and not corpus.exists():
+        corpus.mkdir()
+        for f in (inst / "queue").iterdir():
+            if f.is_file():
+                shutil.copy(f, corpus / f"q{len(os.listdir(corpus))}")
+    stats = {}
+    if (inst / "fuzzer_stats").exists():
+        for line in (inst / "fuzzer_stats").read_text().splitlines():
+            k, _, v = line.partition(":")
+            stats[k.strip()] = v.strip()
+    return {"crashes": crashes, "harness": replay_bin.name, "target": "", "seconds": round(time.time() - t0, 1),
+            "cov": int(stats["edges_found"]) if stats.get("edges_found", "").isdigit() else None,
+            "execs": int(stats["execs_done"]) if stats.get("execs_done", "").isdigit() else None,
+            "cmd": shlex.join(cmd)}

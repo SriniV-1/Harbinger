@@ -101,7 +101,7 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: |
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 libclang-rt-18-dev
+          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 libclang-rt-18-dev afl++
           sudo ln -sf /usr/bin/clang-18 /usr/local/bin/clang && sudo ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++
           pip install -e .
       - name: Fetch sources
