@@ -248,6 +248,10 @@ def main() -> None:
         bins = build(r, src, r.harnesses_in(src, harness_dir.parent), a.work / "build" / parent[:12], jobs=a.jobs)
         seeds = collect_seeds(r, src, a.work / "seeds" / parent[:12])
         frames = [short_name(f) for f in b.frames]
+        hdir = r.harnesses_in(src, harness_dir.parent)
+        # the project's fuzzing dictionary (as OSS-Fuzz uses it), the same for every arm
+        dct = next((d for d in (src / (r.dictionary or ""), hdir / (r.dictionary or ""))
+                    if r.dictionary and d.is_file()), None)
         best = None
         for f in frames:  # harness whose seeds reach the crash state, innermost frame first
             hits = sorted(((focus_probe(x, seeds, f), x) for x in bins), key=lambda t: (-t[0], t[1].name))
@@ -321,7 +325,7 @@ def main() -> None:
             arms = [Arm(n, pr, reach=rc) for n, pr, rc in loop_sets[variant]]
 
             def fuzz(arm, sec):
-                rec = run_one(harness, arm.name, int(sec), rd, seeds, None, keep_going=True)
+                rec = run_one(harness, arm.name, int(sec), rd, seeds, dct, keep_going=True)
                 for when, c in rec["crashes"]:
                     st["crashes"].append(c)
                     st["timed"].append((st["offset"] + when, c))
@@ -382,7 +386,7 @@ def main() -> None:
             segs = focus_budget(foci, dict(scores), a.seconds, a.weighted and arm == "forecast")
             found_at, crashes, cov, offset, timed = None, [], None, 0.0, []
             for focus, seg in zip(foci, segs):  # the forecast arm splits its budget over its foci, one corpus
-                rec = run_one(harness, focus, seg, rd, seeds, None, keep_going=True)
+                rec = run_one(harness, focus, seg, rd, seeds, dct, keep_going=True)
                 for when, c in rec["crashes"]:
                     crashes.append(c)
                     timed.append((offset + when, c))

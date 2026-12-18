@@ -2,14 +2,15 @@
 # Bump `request` to start another run; `recipe` picks the project, `arms` the approaches,
 # `bugs` (optional) the bug indices to redo, `seconds`/`trials` the budget, `split_arms` one runner
 # per (bug, arm), `top_frac` the share of the forecast the forecast/loop arms aim at, `weighted`
-# splits the forecast arm's time by forecast probability. Quote `reason`.
-request: 10
-recipe: configs/fuzz/harfbuzz.yaml
+# splits the forecast arm's time by forecast probability, `since` the first fix date (must match
+# the exported forecasts in configs/fuzz/rediscovery/<project>.json). Quote `reason`.
+request: 11
+recipe: configs/fuzz/quickjs.yaml
 arms: none,forecast,oracle,loop
-bugs: [9, 11, 16]  # OSV-2023-323, OSV-2023-376, OSV-2023-930: where top-1% aiming got closest in round 2
-seconds: 14400
+seconds: 3600
 trials: 3
 split_arms: true
 top_frac: 0.01
 weighted: true
-reason: "HarfBuzz round 3, 4-hour trials on the 3 bugs where aiming got closest; forecast time split by confidence"
+since: "2024-05-09"
+reason: "Third project, QuickJS: 11 known bugs since its fuzz harnesses moved in-tree, 1-hour trials"

@@ -1,0 +1,18 @@
+# QuickJS (bellard/quickjs): the whole engine is a handful of flat C files, and the fuzz
+# harnesses live in its own tree (fuzz/) since May 2024, so every checkout from then on
+# builds with the harnesses of its own version. Same flags as the project's Makefile
+# (no CONFIG_BIGNUM: the BigFloat extension was dropped in 2025; BigInt is always built).
+project: bellard/quickjs
+repo: https://github.com/bellard/quickjs
+oss_fuzz_project: quickjs
+harness_dir: fuzz
+library_sources: ["quickjs.c", "libregexp.c", "libunicode.c", "cutils.c", "libbf.c", "dtoa.c", "quickjs-libc.c", "fuzz/fuzz_common.c"]
+include_dirs: ["."]
+defines: ["_GNU_SOURCE", 'CONFIG_VERSION="fuzz"']
+harnesses:
+  - fuzz_eval
+  - fuzz_compile
+  - fuzz_regexp
+dictionary: fuzz/fuzz.dict
+link_flags: ["-lm", "-lpthread", "-ldl", "-Wl,--allow-multiple-definition"]  # fuzz_regexp defines its own lre_* hooks
+seeds: ["tests/*.js", "examples/*.js"]
