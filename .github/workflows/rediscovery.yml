@@ -147,7 +147,9 @@ jobs:
           name = "${{ needs.plan.outputs.name }}"
           import os
           out = f"results/fuzz/rediscovery/{name}_ci.csv"
-          parts = [pd.read_csv(f) for f in sorted(glob.glob(f"parts/**/{name}_ci.csv", recursive=True))]
+          # an arm with nothing to aim at for a bug writes an empty file: skip those
+          parts = [pd.read_csv(f) for f in sorted(glob.glob(f"parts/**/{name}_ci.csv", recursive=True))
+                   if os.path.getsize(f) > 1]
           if parts:
               new = pd.concat(parts)
               if os.path.exists(out):  # keep committed rows for bugs this run did not redo
