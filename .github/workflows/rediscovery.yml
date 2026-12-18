@@ -107,8 +107,13 @@ jobs:
       - name: Fetch sources
         run: |
           git clone --bare ${{ needs.plan.outputs.repo }} .cache/repos/${{ needs.plan.outputs.bare }}
-          git clone --depth=1 --filter=blob:none --sparse https://github.com/google/oss-fuzz .cache/fuzzwork/oss-fuzz
-          git -C .cache/fuzzwork/oss-fuzz sparse-checkout set projects/${{ needs.plan.outputs.ossfuzz }}
+          # retried: a single network timeout here once cost a whole fuzzing job
+          for i in 1 2 3 4; do
+            rm -rf .cache/fuzzwork/oss-fuzz
+            git clone --depth=1 --filter=blob:none --sparse https://github.com/google/oss-fuzz .cache/fuzzwork/oss-fuzz \
+              && git -C .cache/fuzzwork/oss-fuzz sparse-checkout set projects/${{ needs.plan.outputs.ossfuzz }} && break
+            sleep $((i * 30))
+          done
       - name: Fuzz
         run: |
           # start clean: the committed results of an earlier run would make the script skip every bug
