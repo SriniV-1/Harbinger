@@ -5,11 +5,11 @@
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
 # the exported forecasts in configs/fuzz/rediscovery/<project>.json), `value_profile` turns on
 # libFuzzer's value profile for every arm. Quote `reason`.
-request: 17
+request: 18
 recipe: configs/fuzz/lcms.yaml
 arms: afl_all,afl_pick
 seconds: 1800
-trials: 3
+trials: 6
 split_arms: true
 value_profile: true
-reason: "Little-CMS: AFL++ time over all harnesses, split evenly vs by the forecast risk each harness reaches, 30 minutes"
+reason: "Little-CMS harness choice, second round: 6 more trials per arm, harnesses now run in the same order in both arms"

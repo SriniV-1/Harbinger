@@ -448,7 +448,7 @@ def main() -> None:
             names = sorted(h for h in afl_bins if h in by_name)
             w = pick_w if arm == "afl_pick" else {h: 1 / len(names) for h in names}
             timed, offset, reach = [], 0.0, None
-            for h in sorted(names, key=lambda x: -w.get(x, 0)):
+            for h in names:  # same order in both arms, so time to find compares budgets, not order
                 sec = int(a.seconds * w.get(h, 0))
                 if sec < 20:
                     continue
