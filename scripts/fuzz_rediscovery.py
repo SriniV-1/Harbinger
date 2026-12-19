@@ -38,7 +38,7 @@ from harbinger.fuzz.rig import ENGINE, Recipe, build, build_afl, run_afl, run_en
 from harbinger.code.graph import short_name  # noqa: E402
 from harbinger.fuzz.loop import Arm, run_loop  # noqa: E402
 
-ARMS = ("none", "afl", "afl4", "afl_all", "afl_pick", "afl2", "afl_aim", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
+ARMS = ("none", "afl", "afl4", "afl_all", "afl_pick", "afl_loop", "afl2", "afl_aim", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
 LOOPS = ("loop", "loop_static", "loop_random")
 
 
@@ -113,6 +113,12 @@ def harness_weights(afl_bins: dict, by_name: dict, seeds: Path, top: list[tuple[
         n = max(sum(1 for _ in seeds.iterdir()), 1)
         mass[h] = sum(p * max(focus_probe(by_name[h], seeds, f), 0) / n for f, p in dict(top).items())
     return pick_shares(mass, floor)
+
+
+def harness_prior(weight: float, top: float, lo: float = 0.05, hi: float = 0.5) -> float:
+    """A harness's prior chance of holding a findable bug, from its forecast weight relative to
+    the best harness: between `lo` (no forecast risk reached) and `hi` (the most)."""
+    return lo + (hi - lo) * (weight / top if top > 0 else 0.0)
 
 
 def pick_shares(mass: dict[str, float], floor: float = 0.5) -> dict[str, float]:
@@ -227,6 +233,7 @@ def main() -> None:
     ap.add_argument("--value-profile", action="store_true",
                     help="libFuzzer -use_value_profile=1 for every arm (climbs towards magic values)")
     ap.add_argument("--trial-index", type=int, default=-1, help="run only this trial (one runner per trial in CI)")
+    ap.add_argument("--harness-slice", type=int, default=180, help="afl_loop slice length (seconds)")
     ap.add_argument("--pick-top", type=int, default=40, help="forecast functions used to weigh harnesses (afl_pick)")
     ap.add_argument("--prefer-rare", action="store_true",
                     help="rank aim targets by forecast x (1 - share of seeds reaching them)")
@@ -368,7 +375,7 @@ def main() -> None:
             loop_sets["loop_random"] = [(n, flat, rc) for n, _, rc in cand]
         jobs = []
         for arm in arms_run:
-            foci = {"none": [None], "afl": [None], "afl2": [None], "afl4": [None], "afl_aim": forecast_foci, "afl_all": [None], "afl_pick": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
+            foci = {"none": [None], "afl": [None], "afl2": [None], "afl4": [None], "afl_aim": forecast_foci, "afl_all": [None], "afl_pick": [None], "afl_loop": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
                     **{k: [n for n, _, _ in v] for k, v in loop_sets.items()}}[arm]
             if not foci:
                 continue
@@ -436,10 +443,48 @@ def main() -> None:
                     "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
 
         afl_bins = (build_afl(r, src, hdir, a.work / "build_afl" / parent[:12], jobs=a.jobs)
-                    if {"afl", "afl2", "afl4", "afl_aim", "afl_all", "afl_pick"} & set(arms_run) else {})
+                    if {"afl", "afl2", "afl4", "afl_aim", "afl_all", "afl_pick", "afl_loop"} & set(arms_run) else {})
         by_name = {x.name: x for x in bins}
         pick_w = (harness_weights(afl_bins, by_name, seeds, scores[:a.pick_top])
-                  if "afl_pick" in arms_run else {})
+                  if {"afl_pick", "afl_loop"} & set(arms_run) else {})
+
+        def go_harness_loop(t):
+            # the closed loop at harness level: each harness is an arm whose prior is the forecast
+            # risk its seeds reach; slices of AFL++ time (resumed campaigns) go by Thompson sampling,
+            # and time spent on a harness without a crash lowers its posterior, so the budget starts
+            # where the forecast points and spreads out as those harnesses come up dry
+            rd0 = a.work / "runs" / b.vuln_id / f"afl_loop_{t}"
+            names = sorted(h for h in afl_bins if h in by_name)
+            top = max(pick_w.values()) if pick_w else 1.0
+            arms = [Arm(h, prior=harness_prior(pick_w.get(h, 0.0), top), reach=1.0) for h in names]
+            seen = {h: set() for h in names}
+            st = {"offset": 0.0, "timed": []}
+
+            def fuzz(arm, sec):
+                ab, cb = afl_bins[arm.name]
+                rec = run_afl(ab, cb, by_name[arm.name], int(sec), rd0 / arm.name, seeds, dct, seen=seen[arm.name])
+                # a new crash is dated to the end of the slice it appeared in (conservative)
+                st["timed"] += [(st["offset"] + rec["seconds"], c) for _, c in rec["crashes"]]
+                st["offset"] += rec["seconds"]
+                return rec
+
+            rd0.mkdir(parents=True, exist_ok=True)
+            alloc, events = run_loop(arms, a.seconds, a.harness_slice, fuzz, lambda arm: 1.0, lambda rec, arms_: [],
+                                     seed=t, log=rd0 / "loop.log")
+            timed = sorted(st["timed"], key=lambda x: x[0])
+            found_at = next((x for x, c in timed if matches(c, frames)), None)
+            kinds = sorted({public_label(c) for _, c in timed if c and c.frames and not matches(c, frames)})
+            share = sum(e["seconds"] for e in events if e["arm"] == harness.name) / max(st["offset"], 1)
+            hd = rd0 / harness.name
+            return {**base, "arm": "afl_loop", "trial": t, "harness": harness.name,
+                    "focus": " | ".join(dict.fromkeys(e["arm"] for e in events)),
+                    "bug_rank_in_forecast": rank_of_bug, "forecast_size": len(ranking),
+                    "found": found_at is not None, "time_to_find": found_at, "seconds": round(st["offset"], 1),
+                    "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
+                    "crash_log": crash_log(timed),
+                    "bug_reach_end": end_reach(harness, hd / "corpus", oracle, hd / "probe_end") if hd.exists() else None,
+                    "bug_harness_share": round(share, 3),
+                    "loop_trace": json.dumps([[e["t"], e["arm"]] for e in events])}
 
         def go_multi(t, arm):
             # every harness gets AFL++ time in turn, nobody told which one holds the bug:
@@ -504,6 +549,8 @@ def main() -> None:
                 return go_afl(t, arm, [f for f in foci if f])
             if arm in ("afl_all", "afl_pick"):
                 return go_multi(t, arm)
+            if arm == "afl_loop":
+                return go_harness_loop(t)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             segs = focus_budget(foci, prob, a.seconds, a.weighted and arm in ("forecast", "hybrid"))
             if arm == "hybrid":

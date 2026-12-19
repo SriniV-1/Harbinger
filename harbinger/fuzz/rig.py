@@ -413,12 +413,17 @@ def afl_crash_time(name: str) -> float | None:
 
 
 def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: int, run_dir: Path,
-            seeds: Path, dictionary: Path | None = None, limit: int = 60) -> dict:
-    """One AFL++ trial. The queue is copied to run_dir/corpus at the end (for closeness)."""
+            seeds: Path, dictionary: Path | None = None, limit: int = 60, seen: set | None = None) -> dict:
+    """One AFL++ trial, or one more slice of it: when run_dir already holds an AFL++ output, the
+    campaign resumes from its queue (-i -). Crash files named in `seen` are skipped and new ones
+    added to it. The queue is copied to run_dir/corpus at the end (for closeness)."""
     out = run_dir / "afl"
     run_dir.mkdir(parents=True, exist_ok=True)
+    resume = (out / "default" / "queue").exists()
     cmd = afl_command(afl_bin.resolve(), cmplog_bin.resolve() if cmplog_bin else None, seeds.resolve(),
                       out.resolve(), seconds, dictionary.resolve() if dictionary else None)
+    if resume:
+        cmd[cmd.index("-i") + 1] = "-"
     t0 = time.time()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=seconds + 600,
@@ -430,8 +435,10 @@ def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: i
     inst = out / "default"
     crashes = []
     cdir = inst / "crashes"
-    files = sorted((f for f in cdir.iterdir() if f.name.startswith("id:")),
+    files = sorted((f for f in cdir.iterdir() if f.name.startswith("id:") and f.name not in (seen or ())),
                    key=lambda f: afl_crash_time(f.name) or 0) if cdir.exists() else []
+    if seen is not None:
+        seen.update(f.name for f in files)
     for f in files[:limit]:
         try:
             q = subprocess.run([str(replay_bin.resolve()), str(f.resolve())], capture_output=True, text=True,
@@ -442,7 +449,8 @@ def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: i
         if c is not None:
             crashes.append((afl_crash_time(f.name) or 0.0, c))
     corpus = run_dir / "corpus"
-    if (inst / "queue").exists() and not corpus.exists():
+    if (inst / "queue").exists():
+        shutil.rmtree(corpus, ignore_errors=True)
         corpus.mkdir()
         for f in (inst / "queue").iterdir():
             if f.is_file():

@@ -76,3 +76,8 @@ def test_pick_shares():
     s = fr.pick_shares({"a": 3.0, "b": 1.0, "c": 0.0})
     assert abs(sum(s.values()) - 1) < 1e-9 and s["a"] > s["b"] > s["c"] > 0
     assert fr.pick_shares({"a": 0.0, "b": 0.0}) == {"a": 0.5, "b": 0.5}
+
+
+def test_harness_prior_range():
+    assert fr.harness_prior(0.0, 0.2) == 0.05 and abs(fr.harness_prior(0.2, 0.2) - 0.5) < 1e-12
+    assert fr.harness_prior(0.1, 0.0) == 0.05
