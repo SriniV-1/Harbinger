@@ -7,7 +7,7 @@ Each known OSS-Fuzz bug is fuzzed on the version just before its fix: 3 trials x
 | none | 45 | 3 | 38.0 | 7% |
 | afl | 45 | 9 | 93.0 | 20% |
 | afl2 | 45 | 6 | 87.0 | 13% |
-| afl_aim | 36 | 2 | 55.0 | 6% |
+| afl_aim | 39 | 2 | 62.0 | 5% |
 | forecast | 39 | 2 | 43.0 | 5% |
 | hybrid | 39 | 3 | 39.0 | 8% |
 | oracle | 45 | 2 | 29.0 | 4% |
@@ -24,7 +24,7 @@ Share of the fuzzer's final inputs that run the buggy function (higher = closer 
 | none | 0.134 | - | - | - |
 | afl | 0.326 | 15 | 0 | 0.00 |
 | afl2 | 0.304 | 14 | 0 | 0.00 |
-| afl_aim | 0.303 | 11 | 1 | 0.01 |
+| afl_aim | 0.284 | 11 | 2 | 0.02 |
 | forecast | 0.201 | 11 | 2 | 0.02 |
 | hybrid | 0.193 | 11 | 2 | 0.02 |
 | oracle | 0.225 | 13 | 2 | 0.01 |
@@ -32,7 +32,6 @@ Share of the fuzzer's final inputs that run the buggy function (higher = closer 
 
 ## Per bug
 
-- OSV-2022-615 (2022-07-23, Heap-buffer-overflow READ 2, TetrahedralInterp16 <- cmsPipelineEval16 <- FixWhiteMisalignment): harness cms_postscript_fuzzer; forecast focus `_cmsHandleExtraChannels | OptimizeByComputingLinearization | _cmsOptimizePipeline | cmsDetectDestinationBlackPoint | OptimizeByResampling | FixWhiteMisalignment | OptimizeByJoiningCurves | cmsCreateExtendedTransform | cmsSignalError | cmsDetectBlackPoint`; bug frame rank 21 of 1831 in forecast. Found: none 0/3, afl 1/3, afl2 0/3, forecast 1/3, hybrid 0/3, oracle 0/3, loop 0/3
 - OSV-2024-655 (2024-07-15, Stack-buffer-overflow READ 1, UnrollChunkyBytes <- CachedXFORM <- cmsDoTransform): harness cms_transform_fuzzer; forecast focus `CachedXFORM | PrecalculatedXFORM`; bug frame rank 6 of 1878 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, afl_aim 0/3, forecast 0/3, hybrid 0/3, oracle 0/3, loop 0/3
 - OSV-2023-1164 (2024-04-11, Heap-buffer-overflow READ 4, WriteCLUT <- cmsGetPostScriptColorResource <- cmsGetPostScriptCRD): harness cms_postscript_fuzzer; forecast focus `cmsSignalError | Type_MLU_Read | Type_Text_Description_Read | _cmsRead15Fixed16Number`; bug frame rank 178 of 1878 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, afl_aim 0/3, forecast 0/3, hybrid 0/3, oracle 0/3, loop 0/3
 - OSV-2022-647 (2022-08-25, Heap-use-after-free READ 4, cmsFreeNamedColorList <- Type_NamedColor_Free <- cmsCloseProfile): harness cms_postscript_fuzzer; forecast focus `_cmsHandleExtraChannels | OptimizeByComputingLinearization | _cmsOptimizePipeline | cmsDetectDestinationBlackPoint | OptimizeByResampling | FixWhiteMisalignment | OptimizeByJoiningCurves | cmsSignalError | cmsDetectBlackPoint`; bug frame rank 248 of 1831 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, afl_aim 0/3, forecast 0/3, hybrid 0/3, oracle 0/3, loop 0/3
@@ -42,10 +41,11 @@ Share of the fuzzer's final inputs that run the buggy function (higher = closer 
 - OSV-2024-267 (2024-04-16, Heap-buffer-overflow WRITE 8, SetDataFormat <- ParseIT8 <- cmsIT8LoadFromMem): harness cmsIT8_load_fuzzer; forecast focus `InSymbol | AddToList | cmsIT8SaveToFile | cmsIT8GetProperty | cmsstrcasecmp`; bug frame rank 45 of 1878 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, afl_aim 0/3, forecast 0/3, hybrid 0/3, oracle 0/3, loop 0/3
 - OSV-2023-1117 (2023-11-05, Heap-buffer-overflow READ 4, cmsMLUsetWide <- Type_Text_Description_Read <- cmsReadTag): harness cms_postscript_fuzzer; forecast focus `TetrahedralInterp16 | _cmsRead15Fixed16Number`; bug frame rank 249 of 1858 in forecast. Found: none 3/3, afl 3/3, afl2 2/3, afl_aim 2/3, forecast 1/3, hybrid 3/3, oracle 2/3, loop 0/3
 - OSV-2022-798 (2022-08-27, Heap-use-after-free READ 8, cmsFreeNamedColorList <- Type_NamedColor_Free <- cmsCloseProfile): harness cms_postscript_fuzzer; forecast focus `_cmsHandleExtraChannels | OptimizeByComputingLinearization | _cmsOptimizePipeline | cmsDetectDestinationBlackPoint | OptimizeByResampling | FixWhiteMisalignment | OptimizeByJoiningCurves | cmsSignalError | cmsDetectBlackPoint`; bug frame rank 248 of 1831 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, afl_aim 0/3, forecast 0/3, hybrid 0/3, oracle 0/3, loop 0/3
+- OSV-2022-615 (2022-07-23, Heap-buffer-overflow READ 2, TetrahedralInterp16 <- cmsPipelineEval16 <- FixWhiteMisalignment): harness cms_postscript_fuzzer; forecast focus `_cmsHandleExtraChannels | OptimizeByComputingLinearization | _cmsOptimizePipeline | cmsDetectDestinationBlackPoint | OptimizeByResampling | FixWhiteMisalignment | OptimizeByJoiningCurves | cmsCreateExtendedTransform | cmsSignalError | cmsDetectBlackPoint`; bug frame rank 21 of 1831 in forecast. Found: none 0/3, afl 1/3, afl2 0/3, afl_aim 0/3, forecast 1/3, hybrid 0/3, oracle 0/3, loop 0/3
 - OSV-2022-638 (2022-07-26, Use-of-uninitialized-value, ComputeConversion <- DefaultICCintents <- _cmsLinkProfiles): harness cms_postscript_fuzzer; forecast focus `_cmsHandleExtraChannels | OptimizeByComputingLinearization | _cmsOptimizePipeline | cmsDetectDestinationBlackPoint | OptimizeByResampling | FixWhiteMisalignment | OptimizeByJoiningCurves | cmsCreateExtendedTransform | cmsSignalError | cmsDetectBlackPoint`; bug frame rank 39 of 1831 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, afl_aim 0/3, forecast 0/3, hybrid 0/3, oracle 0/3, loop 0/3
 - OSV-2022-626 (2022-08-12, Heap-buffer-overflow READ 2, Write16bitTables <- Type_LUT16_Write <- SaveTags): harness cms_profile_fuzzer; forecast focus `-`; bug frame rank 42 of 1831 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, oracle 0/3, loop 0/3
 - OSV-2022-955 (2023-01-03, Use-of-uninitialized-value, FileWrite <- _cmsWriteUInt16Number <- Type_MLU_Write): harness cms_profile_fuzzer; forecast focus `cmsMLUgetASCII`; bug frame rank 491 of 1841 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, afl_aim 0/3, forecast 0/3, hybrid 0/3, oracle 0/3, loop 0/3
 - OSV-2022-843 (2022-12-01, Heap-buffer-overflow READ 8, _cmsMAT3per <- OptimizeMatrixShaper <- _cmsOptimizePipeline): harness cms_postscript_fuzzer; forecast focus `cmsCreateXYZProfileTHR | cmsDoTransform | cmsCreateTransformTHR | cmsCreateLab2ProfileTHR | cmsDeleteTransform | BlackPreservingKPlaneIntents | PrelinEval16 | AllocEmptyTransform | _cmsOptimizePipeline`; bug frame rank 35 of 1841 in forecast. Found: none 0/3, afl 0/3, afl2 0/3, afl_aim 0/3, forecast 0/3, hybrid 0/3, oracle 0/3, loop 0/3
 - OSV-2022-618 (2022-07-25, Heap-buffer-overflow READ 4, Type_MLU_Write <- SaveTags <- cmsSaveProfileToIOhandler): harness cms_profile_fuzzer; forecast focus `-`; bug frame rank 42 of 1831 in forecast. Found: none 0/3, afl 3/3, afl2 3/3, oracle 0/3, loop 1/3
 
-Skipped (no harness's seeds reach the crash state): OSV-2023-1124, OSV-2023-1124, OSV-2023-1124, OSV-2023-1124, OSV-2023-1124
+Skipped (no harness's seeds reach the crash state): OSV-2023-1124, OSV-2023-1124
