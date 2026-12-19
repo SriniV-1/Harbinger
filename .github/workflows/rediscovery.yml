@@ -48,6 +48,7 @@ jobs:
       armsets: ${{ steps.p.outputs.armsets }}
       extra: ${{ steps.p.outputs.extra }}
       trials: ${{ steps.p.outputs.trials }}
+      tslots: ${{ steps.p.outputs.tslots }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -78,7 +79,10 @@ jobs:
           # `bugs:` in the request reruns only those bug indices; other bugs keep their committed rows
           print("bugs=" + json.dumps(req.get("bugs") or list(range(n))))
           print("seconds=" + str("${{ inputs.seconds }}" or req.get("seconds") or 600))
-          print("trials=" + str("${{ inputs.trials }}" or req.get("trials") or 3))
+          trials = int("${{ inputs.trials }}" or req.get("trials") or 3)
+          print("trials=" + str(trials))
+          # `split_trials: true` gives every trial its own runner (multi-process arms use all its cores)
+          print("tslots=" + json.dumps(list(range(trials)) if req.get("split_trials") else [-1]))
           print("name=" + name)
           print("repo=" + r["repo"])
           print("bare=" + r["project"].replace("/", "__") + ".git")
@@ -94,6 +98,7 @@ jobs:
       matrix:
         bug: ${{ fromJSON(needs.plan.outputs.bugs) }}
         arms: ${{ fromJSON(needs.plan.outputs.armsets) }}
+        trial: ${{ fromJSON(needs.plan.outputs.tslots) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -120,7 +125,7 @@ jobs:
           rm -f results/fuzz/rediscovery/${{ needs.plan.outputs.name }}_ci.csv
           python scripts/fuzz_rediscovery.py --recipe ${{ needs.plan.outputs.recipe }} \
             --forecast-json configs/fuzz/rediscovery/${{ needs.plan.outputs.name }}.json --bug-index ${{ matrix.bug }} \
-            --seconds ${{ needs.plan.outputs.seconds }} --trials ${{ needs.plan.outputs.trials }} --arms ${{ matrix.arms }} --tag ci ${{ needs.plan.outputs.extra }}
+            --seconds ${{ needs.plan.outputs.seconds }} --trials ${{ needs.plan.outputs.trials }} --arms ${{ matrix.arms }} --trial-index ${{ matrix.trial }} --tag ci ${{ needs.plan.outputs.extra }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -38,7 +38,7 @@ from harbinger.fuzz.rig import ENGINE, Recipe, build, build_afl, run_afl, run_en
 from harbinger.code.graph import short_name  # noqa: E402
 from harbinger.fuzz.loop import Arm, run_loop  # noqa: E402
 
-ARMS = ("none", "afl", "afl_all", "afl_pick", "afl2", "afl_aim", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
+ARMS = ("none", "afl", "afl4", "afl_all", "afl_pick", "afl2", "afl_aim", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
 LOOPS = ("loop", "loop_static", "loop_random")
 
 
@@ -226,6 +226,7 @@ def main() -> None:
                          "overrides --top/--segments/--loop-top")
     ap.add_argument("--value-profile", action="store_true",
                     help="libFuzzer -use_value_profile=1 for every arm (climbs towards magic values)")
+    ap.add_argument("--trial-index", type=int, default=-1, help="run only this trial (one runner per trial in CI)")
     ap.add_argument("--pick-top", type=int, default=40, help="forecast functions used to weigh harnesses (afl_pick)")
     ap.add_argument("--prefer-rare", action="store_true",
                     help="rank aim targets by forecast x (1 - share of seeds reaching them)")
@@ -367,11 +368,11 @@ def main() -> None:
             loop_sets["loop_random"] = [(n, flat, rc) for n, _, rc in cand]
         jobs = []
         for arm in arms_run:
-            foci = {"none": [None], "afl": [None], "afl2": [None], "afl_aim": forecast_foci, "afl_all": [None], "afl_pick": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
+            foci = {"none": [None], "afl": [None], "afl2": [None], "afl4": [None], "afl_aim": forecast_foci, "afl_all": [None], "afl_pick": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
                     **{k: [n for n, _, _ in v] for k, v in loop_sets.items()}}[arm]
             if not foci:
                 continue
-            for t in range(a.trials):
+            for t in (range(a.trials) if a.trial_index < 0 else [a.trial_index]):
                 jobs.append((arm, t, foci))
         from concurrent.futures import ThreadPoolExecutor
 
@@ -435,7 +436,7 @@ def main() -> None:
                     "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
 
         afl_bins = (build_afl(r, src, hdir, a.work / "build_afl" / parent[:12], jobs=a.jobs)
-                    if {"afl", "afl2", "afl_aim", "afl_all", "afl_pick"} & set(arms_run) else {})
+                    if {"afl", "afl2", "afl4", "afl_aim", "afl_all", "afl_pick"} & set(arms_run) else {})
         by_name = {x.name: x for x in bins}
         pick_w = (harness_weights(afl_bins, by_name, seeds, scores[:a.pick_top])
                   if "afl_pick" in arms_run else {})
@@ -484,7 +485,8 @@ def main() -> None:
                 plan = None
                 if arm == "afl_aim":
                     plan = list(zip(foci, focus_budget(foci, prob, a.seconds, a.weighted)))
-                rec = run_ensemble(ab, cb, harness, a.seconds, rd, seeds, dct, plan)
+                rec = run_ensemble(ab, cb, harness, a.seconds, rd, seeds, dct, plan,
+                                   secondaries=3 if arm == "afl4" else 1)
             timed = sorted(rec["crashes"], key=lambda x: x[0])
             found_at = next((w for w, c in timed if matches(c, frames)), None)
             kinds = sorted({public_label(c) for _, c in timed if c and c.frames and not matches(c, frames)})
@@ -498,7 +500,7 @@ def main() -> None:
             arm, t, foci = j
             if arm in LOOPS:
                 return go_loop(t, arm)
-            if arm in ("afl", "afl2", "afl_aim"):
+            if arm in ("afl", "afl2", "afl4", "afl_aim"):
                 return go_afl(t, arm, [f for f in foci if f])
             if arm in ("afl_all", "afl_pick"):
                 return go_multi(t, arm)

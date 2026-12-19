@@ -4,12 +4,13 @@
 # per (bug, arm), `top_frac` the share of the forecast the forecast/loop arms aim at, `weighted`
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
 # the exported forecasts in configs/fuzz/rediscovery/<project>.json), `value_profile` turns on
-# libFuzzer's value profile for every arm. Quote `reason`.
-request: 18
-recipe: configs/fuzz/lcms.yaml
-arms: afl_all,afl_pick
-seconds: 1800
-trials: 6
+# libFuzzer's value profile for every arm, `split_trials` one runner per trial. Quote `reason`.
+request: 19
+recipe: configs/fuzz/harfbuzz.yaml
+arms: afl4
+bugs: [5, 6, 8, 9, 11, 13, 16, 19]
+seconds: 14400
+trials: 3
 split_arms: true
-value_profile: true
-reason: "Little-CMS harness choice, second round: 6 more trials per arm, harnesses now run in the same order in both arms"
+split_trials: true
+reason: "HarfBuzz, more compute: AFL++ on all 4 cores of a runner (main with CmpLog plus 3 secondaries), 4 hours per trial"

@@ -476,7 +476,8 @@ def _afl_crashes(inst: Path, replay_bin: Path, cwd: Path, limit: int = 60) -> li
 
 
 def run_ensemble(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: int, run_dir: Path,
-                 seeds: Path, dictionary: Path | None, partner: list[tuple[str | None, int]] | None) -> dict:
+                 seeds: Path, dictionary: Path | None, partner: list[tuple[str | None, int]] | None,
+                 secondaries: int = 1) -> dict:
     """Two fuzzers side by side for `seconds`, one shared pool of inputs. AFL++ main instance
     (CmpLog) plus either a second AFL++ instance (partner=None: the unaimed control) or a series
     of libFuzzer slices [(focus, seconds), ...] aimed at forecast functions. AFL++ imports the
@@ -497,11 +498,13 @@ def run_ensemble(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, secon
     procs = [subprocess.Popen(main, cwd=run_dir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)]
     lf_crashes: list[tuple[float, Crash]] = []
     if partner is None:
-        sec = afl_command(afl_bin.resolve(), None, seeds.resolve(), out, seconds,
-                          dictionary.resolve() if dictionary else None)
-        sec[1:1] = ["-S", "s1"]
-        procs.append(subprocess.Popen(sec, cwd=run_dir, env=env, stdout=subprocess.DEVNULL,
-                                      stderr=subprocess.DEVNULL))
+        # secondaries vary the power schedule, as AFL++'s multi-core guide suggests
+        for i, sched in zip(range(secondaries), ("explore", "coe", "rare", "fast", "seek", "lin")):
+            sec = afl_command(afl_bin.resolve(), None, seeds.resolve(), out, seconds,
+                              dictionary.resolve() if dictionary else None)
+            sec[1:1] = ["-S", f"s{i + 1}", "-p", sched]
+            procs.append(subprocess.Popen(sec, cwd=run_dir, env=env, stdout=subprocess.DEVNULL,
+                                          stderr=subprocess.DEVNULL))
     else:
         offset = 0.0
         for focus, sl in partner:
