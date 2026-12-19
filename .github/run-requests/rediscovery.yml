@@ -5,14 +5,11 @@
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
 # the exported forecasts in configs/fuzz/rediscovery/<project>.json), `value_profile` turns on
 # libFuzzer's value profile for every arm. Quote `reason`.
-request: 16
-recipe: configs/fuzz/harfbuzz.yaml
-arms: afl,afl2,afl_aim
-bugs: [5, 6, 8, 9, 11, 13, 16, 19]
-seconds: 3600
+request: 17
+recipe: configs/fuzz/lcms.yaml
+arms: afl_all,afl_pick
+seconds: 1800
 trials: 3
 split_arms: true
-top_frac: 0.01
-weighted: true
 value_profile: true
-reason: "HarfBuzz with AFL++: plain, two processes, and AFL++ plus forecast-aimed libFuzzer, 1 hour"
+reason: "Little-CMS: AFL++ time over all harnesses, split evenly vs by the forecast risk each harness reaches, 30 minutes"

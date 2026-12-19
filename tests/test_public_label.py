@@ -70,3 +70,9 @@ def test_afl_crash_time_and_command():
     assert rig.afl_crash_time("README.txt") is None
     cmd = rig.afl_command(Path("a"), Path("c"), Path("s"), Path("o"), 60)
     assert cmd[:3] == ["afl-fuzz", "-V", "60"] and "-c" in cmd and cmd[-2:] == ["--", "a"]
+
+
+def test_pick_shares():
+    s = fr.pick_shares({"a": 3.0, "b": 1.0, "c": 0.0})
+    assert abs(sum(s.values()) - 1) < 1e-9 and s["a"] > s["b"] > s["c"] > 0
+    assert fr.pick_shares({"a": 0.0, "b": 0.0}) == {"a": 0.5, "b": 0.5}
