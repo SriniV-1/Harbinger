@@ -49,6 +49,7 @@ jobs:
       extra: ${{ steps.p.outputs.extra }}
       trials: ${{ steps.p.outputs.trials }}
       tslots: ${{ steps.p.outputs.tslots }}
+      apt: ${{ steps.p.outputs.apt }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -87,6 +88,7 @@ jobs:
           print("repo=" + r["repo"])
           print("bare=" + r["project"].replace("/", "__") + ".git")
           print("ossfuzz=" + r["oss_fuzz_project"])
+          print("apt=" + " ".join(r.get("apt_packages") or []))  # the project's own build dependencies
           PY
 
   bug:
@@ -106,7 +108,7 @@ jobs:
           python-version: "3.12"
       - name: Install
         run: |
-          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 libclang-rt-18-dev afl++
+          sudo apt-get update && sudo apt-get install -y clang-18 llvm-18 libclang-rt-18-dev afl++ ${{ needs.plan.outputs.apt }}
           sudo ln -sf /usr/bin/clang-18 /usr/local/bin/clang && sudo ln -sf /usr/bin/clang++-18 /usr/local/bin/clang++
           pip install -e .
       - name: Fetch sources

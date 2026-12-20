@@ -64,3 +64,48 @@ def test_base_name_handles_cpp_symbols():
     assert base_name("OT::OffsetTo<OT::Coverage, OT::IntType<unsigned short, 2u>, true>::sanitize<>(hb_sanitize_context_t*) const") == "sanitize"
     assert base_name("OT::TupleVariationHeader::calculate_scalar(int const*) const") == "calculate_scalar"
     assert base_name("OT::IntType<unsigned short, 2u>::operator unsigned short() const") == "operator unsigned short"
+
+
+def _tree(tmp_path):
+    src = tmp_path / "src"
+    (src / "lib" / "hll").mkdir(parents=True)
+    (src / "fuzz").mkdir()
+    (src / "lib" / "analyze.c").write_text('#include "hll/hll.c"\nint a;\n')
+    (src / "lib" / "hll" / "hll.c").write_text("int h;\n")
+    (src / "lib" / "util.c").write_text("int u;\n")
+    (src / "lib" / "hll" / "util.c").write_text("int u2;\n")  # same file name, other directory
+    (src / "fuzz" / "fz.c").write_text("int LLVMFuzzerTestOneInput;\n")
+    (src / "example.c").write_text("int e;\n")
+    return src
+
+
+def test_included_sources_are_not_compiled_twice(tmp_path):
+    src = _tree(tmp_path)
+    r = Recipe(project="o/p", repo="", oss_fuzz_project="p", include_dirs=["lib"], harnesses=["fz"],
+               library_sources=["lib/*.c", "lib/hll/*.c"], harness_dir="fuzz",
+               harness_sources={"fz": ["example.c", "missing.c"]})
+    cmds = compile_commands(r, src, src / "fuzz", tmp_path / "b")
+    compiled = [c[c.index("-c") + 1] for c in cmds if "-c" in c]
+    assert str(src / "lib" / "hll" / "hll.c") not in compiled  # pulled in by analyze.c
+    objs = [c[-1] for c in cmds if "-c" in c]
+    assert len(set(objs)) == len(objs) == 3  # lib/util.c and lib/hll/util.c keep separate objects
+    link = cmds[-1]
+    assert str(src / "example.c") in link and not any("missing.c" in x for x in link)
+
+
+def test_prepare_runs_once_and_seed_cap(tmp_path):
+    from harbinger.fuzz.rig import PREPARED, collect_seeds, prepare_source
+    src = _tree(tmp_path)
+    r = Recipe(project="o/p", repo="", oss_fuzz_project="p", include_dirs=[], harnesses=[], library_sources=[],
+               prepare=["echo x >> count.txt"], seeds=["lib/*.c"], seed_max_bytes=7)
+    assert prepare_source(r, src) and prepare_source(r, src)
+    assert (src / "count.txt").read_text() == "x\n" and (src / PREPARED).exists()
+    assert not prepare_source(Recipe(**{**r.__dict__, "prepare": ["false"]}), tmp_path)
+    (src / "lib" / "big.c").write_text("x" * 100)
+    names = {p.name for p in collect_seeds(r, src, tmp_path / "seeds").iterdir()}
+    assert names == {"util.c"}  # analyze.c (24 bytes) and big.c are over the cap
+
+
+def test_ndpi_recipe_loads():
+    r = Recipe.load(Path("configs/fuzz/ndpi.yaml"))
+    assert r.prepare and "fuzz_ndpi_reader" in r.harness_sources and "libpcap-dev" in r.apt_packages

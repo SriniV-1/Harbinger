@@ -52,10 +52,14 @@ class Recipe:
     link_flags: list[str] = field(default_factory=list)
     seeds: list[str] = field(default_factory=list)  # globs under the source tree
     local_seeds: list[str] = field(default_factory=list)  # globs relative to this repo (hand-written seeds)
+    seed_max_bytes: int = 0  # skip larger seed files (0 = no cap); big captures slow every engine's start-up
     harness_dir: str | None = None  # harnesses kept in the project's own tree (relative to it), not in oss-fuzz
     cflags: list[str] = field(default_factory=list)  # extra compile flags, e.g. -std=c++11
     harness_includes: list[str] = field(default_factory=list)  # extra include dirs for harnesses only
     exclude_sources: list[str] = field(default_factory=list)  # globs (relative) dropped from library_sources
+    harness_sources: dict[str, list[str]] = field(default_factory=dict)  # harness -> extra files (relative) linked into it only
+    apt_packages: list[str] = field(default_factory=list)  # system packages the build needs (installed by CI)
+    prepare: list[str] = field(default_factory=list)  # shell steps run once in the source tree first (e.g. ./autogen.sh)
 
     def harnesses_in(self, src: Path, oss_fuzz_dir: Path) -> Path:
         """Directory holding the harness sources for this checkout."""
@@ -66,31 +70,75 @@ class Recipe:
         return cls(**yaml.safe_load(Path(path).read_text()))
 
 
+_INCLUDE_C = re.compile(r'^\s*#\s*include\s+"([^"]+\.c)"', re.M)
+
+
+def included_sources(sources: list[str], include_dirs: list[Path]) -> set[Path]:
+    """The .c files that another source pulls in with #include "x.c". Some versions of a project
+    compile a third-party file that way and later versions compile it on its own, so one source
+    glob fits every version only if these are left out of the separate compile."""
+    out: set[Path] = set()
+    for c in sources:
+        try:
+            text = Path(c).read_text(errors="replace")
+        except OSError:
+            continue
+        for inc in _INCLUDE_C.findall(text):
+            for base in (Path(c).parent, *include_dirs):
+                if (base / inc).exists():
+                    out.add((base / inc).resolve())
+                    break
+    return out
+
+
 def compile_commands(r: Recipe, src: Path, harness_dir: Path, build: Path, cc: str = "clang",
                      cxx: str = "clang++") -> list[list[str]]:
     """clang commands: every library source to an object, then one link per harness."""
     inc = [f"-I{src / d}" for d in r.include_dirs] + [f"-D{d}" for d in r.defines] + list(r.cflags)
     hinc = [f"-I{src / d}" for d in r.harness_includes]
     cmds, objs = [], []
-    for pattern in r.library_sources:
-        for c in sorted(glob.glob(str(src / pattern))):
-            if any(fnmatch.fnmatch(str(Path(c).relative_to(src)), x) for x in r.exclude_sources):
-                continue  # e.g. unit-test files with their own main()
-            o = build / "obj" / (Path(c).name + ".o")
-            comp = cxx if c.endswith((".cc", ".cpp", ".cxx")) else cc
-            cmds.append([comp, *SAN_FLAGS, "-fsanitize=fuzzer-no-link", *inc, "-c", c, "-o", str(o)])
-            objs.append(str(o))
+    sources = [c for pattern in r.library_sources for c in sorted(glob.glob(str(src / pattern)))]
+    inlined = included_sources(sources, [src / d for d in r.include_dirs])
+    for c in sources:
+        rel = str(Path(c).relative_to(src))
+        if any(fnmatch.fnmatch(rel, x) for x in r.exclude_sources):
+            continue  # e.g. unit-test files with their own main()
+        if Path(c).resolve() in inlined:
+            continue  # compiled as part of the file that #includes it (a second copy would clash)
+        o = build / "obj" / (rel.replace("/", "__") + ".o")  # full path: same-named files in two dirs
+        comp = cxx if c.endswith((".cc", ".cpp", ".cxx")) else cc
+        cmds.append([comp, *SAN_FLAGS, "-fsanitize=fuzzer-no-link", *inc, "-c", c, "-o", str(o)])
+        objs.append(str(o))
     for h in r.harnesses:
         hs = next(iter(sorted(glob.glob(str(harness_dir / f"{h}.c*")))), str(harness_dir / f"{h}.c"))
         comp = cxx if hs.endswith((".cc", ".cpp", ".cxx")) else cc
         if any(o.endswith((".cc.o", ".cpp.o")) for o in objs) or comp == cxx:
             comp = cxx  # link C++ libraries with the C++ driver
-        cmds.append([comp, *SAN_FLAGS, "-fsanitize=fuzzer", *inc, *hinc, hs, *objs, *r.link_flags,
+        extra = [str(src / x) for x in r.harness_sources.get(h, []) if (src / x).exists()]
+        cmds.append([comp, *SAN_FLAGS, "-fsanitize=fuzzer", *inc, *hinc, hs, *extra, *objs, *r.link_flags,
                      "-o", str(build / "bin" / h)])
     return cmds
 
 
+PREPARED = ".harbinger-prepared"
+
+
+def prepare_source(r: Recipe, src: Path) -> bool:
+    """Run the recipe's preparation steps (generated headers such as config.h) once per checkout.
+    A stamp file records success, so the AFL++ and libFuzzer builds of one tree share the work.
+    Returns False when a step failed; the build then goes ahead and its own errors say why."""
+    stamp = src / PREPARED
+    if not r.prepare or stamp.exists():
+        return True
+    for step in r.prepare:
+        if subprocess.run(step, shell=True, cwd=src, stdout=subprocess.DEVNULL).returncode != 0:
+            return False
+    stamp.write_text("\n".join(r.prepare) + "\n")
+    return True
+
+
 def build(r: Recipe, src: Path, harness_dir: Path, out: Path, jobs: int = 4) -> list[Path]:
+    prepare_source(r, src)
     (out / "obj").mkdir(parents=True, exist_ok=True)
     (out / "bin").mkdir(parents=True, exist_ok=True)
     cmds = compile_commands(r, src, harness_dir, out)
@@ -223,6 +271,8 @@ def collect_seeds(r: Recipe, src: Path, dest: Path) -> Path:
     patterns = [str(src / p) for p in r.seeds] + list(r.local_seeds)
     for pattern in patterns:
         for f in sorted(glob.glob(pattern)):
+            if r.seed_max_bytes and os.path.getsize(f) > r.seed_max_bytes:
+                continue
             shutil.copy(f, dest / Path(f).name)
     return dest
 
@@ -373,6 +423,7 @@ AFL_ENV = {"AFL_SKIP_CPUFREQ": "1", "AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES": "1"
 
 def build_afl(r: Recipe, src: Path, harness_dir: Path, out: Path, jobs: int = 4) -> dict[str, tuple[Path, Path]]:
     """{harness: (afl binary, cmplog binary)} for the harnesses that built with both."""
+    prepare_source(r, src)
     bins: dict[str, dict[str, Path]] = {}
     for variant, extra in (("afl", {}), ("cmplog", {"AFL_LLVM_CMPLOG": "1"})):
         b = out / variant
