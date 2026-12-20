@@ -233,6 +233,8 @@ def main() -> None:
     ap.add_argument("--value-profile", action="store_true",
                     help="libFuzzer -use_value_profile=1 for every arm (climbs towards magic values)")
     ap.add_argument("--trial-index", type=int, default=-1, help="run only this trial (one runner per trial in CI)")
+    ap.add_argument("--explore-every", type=int, default=2,
+                    help="afl_loop: every k-th slice goes round robin (0 = pure Thompson sampling)")
     ap.add_argument("--harness-slice", type=int, default=180, help="afl_loop slice length (seconds)")
     ap.add_argument("--pick-top", type=int, default=40, help="forecast functions used to weigh harnesses (afl_pick)")
     ap.add_argument("--prefer-rare", action="store_true",
@@ -470,7 +472,7 @@ def main() -> None:
 
             rd0.mkdir(parents=True, exist_ok=True)
             alloc, events = run_loop(arms, a.seconds, a.harness_slice, fuzz, lambda arm: 1.0, lambda rec, arms_: [],
-                                     seed=t, log=rd0 / "loop.log")
+                                     seed=t, log=rd0 / "loop.log", explore_every=a.explore_every)
             timed = sorted(st["timed"], key=lambda x: x[0])
             found_at = next((x for x, c in timed if matches(c, frames)), None)
             kinds = sorted({public_label(c) for _, c in timed if c and c.frames and not matches(c, frames)})

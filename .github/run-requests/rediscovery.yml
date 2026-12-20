@@ -5,10 +5,11 @@
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
 # the exported forecasts in configs/fuzz/rediscovery/<project>.json), `value_profile` turns on
 # libFuzzer's value profile for every arm, `split_trials` one runner per trial. Quote `reason`.
-request: 20
-recipe: configs/fuzz/lcms.yaml
-arms: afl_loop
+request: 21
+recipe: configs/fuzz/quickjs.yaml
+arms: afl_all,afl_pick,afl_loop
 seconds: 1800
 trials: 6
 split_arms: true
-reason: "Little-CMS closed loop on AFL++: 3-minute resumed slices over all harnesses, forecast prior, Thompson sampling, 30 minutes"
+since: "2024-05-09"
+reason: "QuickJS on AFL++: harness time split evenly, by the forecast, or by the closed loop (now with a round-robin floor), 30 minutes"

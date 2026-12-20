@@ -106,12 +106,14 @@ def run_loop(arms: list[Arm], budget: float, slice_seconds: float,
              fuzz: Callable[[Arm, float], dict], reach_of: Callable[[Arm], float],
              attribute: Callable[[dict, list[Arm]], list[Arm]], seed: int = 0,
              a: float = 1.0, b: float = 1500.0, log: Path | None = None,
-             learn: bool = True) -> tuple[Allocator, list[dict]]:
+             learn: bool = True, explore_every: int = 0) -> tuple[Allocator, list[dict]]:
     """Spend `budget` seconds in slices chosen by the allocator.
 
     fuzz(arm, seconds) runs one focused slice and returns a record with 'seconds' and 'crashes';
     reach_of(arm) measures the share of the corpus that executes the arm's function;
     attribute(record, arms) names the arms whose function a crash from that slice implicates.
+    explore_every=k makes every k-th slice go to the arm with the least time so far (round robin),
+    whatever the posterior says: a floor of even coverage, so a wrong prior cannot starve an arm.
     """
     alloc = Allocator(arms, a=a, b=b, seed=seed, learn=learn)
     for arm in arms:
@@ -119,7 +121,10 @@ def run_loop(arms: list[Arm], budget: float, slice_seconds: float,
             arm.reach = reach_of(arm)
     spent, events = 0.0, []
     while spent < budget - 1:
-        arm = alloc.choose(slice_seconds)
+        if explore_every and len(events) % explore_every == explore_every - 1:
+            arm = min(arms, key=lambda x: (x.seconds, x.name))
+        else:
+            arm = alloc.choose(slice_seconds)
         sec = min(slice_seconds, budget - spent)
         rec = fuzz(arm, sec)
         hit = attribute(rec, arms)

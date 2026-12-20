@@ -63,3 +63,15 @@ def test_no_sensor_ablation_keeps_prior():
     assert arms[0].exposure == 0 and alloc.q(arms[0]) == pytest.approx(0.05)
     picks = [alloc.choose(60).name for _ in range(200)]
     assert picks.count("a") > picks.count("b")  # still chasing the prior after 5000 s of silence
+
+
+def test_explore_every_gives_every_arm_time():
+    from harbinger.fuzz.loop import Arm, run_loop
+    arms = [Arm("hot", 0.5, reach=1.0)] + [Arm(f"cold{i}", 0.01, reach=1.0) for i in range(3)]
+    fuzz = lambda arm, s: {"seconds": s, "crashes": []}
+    _, ev = run_loop(arms, 800, 100, fuzz, lambda a: 1.0, lambda r, a: [], explore_every=2)
+    names = [e["arm"] for e in ev]
+    assert all(f"cold{i}" in names for i in range(3))  # pure sampling would sit on "hot"
+    _, ev0 = run_loop([Arm("hot", 0.5, reach=1.0)] + [Arm(f"c{i}", 0.01, reach=1.0) for i in range(3)],
+                      800, 100, fuzz, lambda a: 1.0, lambda r, a: [])
+    assert sum(e["arm"] == "hot" for e in ev0) > sum(e["arm"] == "hot" for e in ev)
