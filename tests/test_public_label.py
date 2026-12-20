@@ -81,3 +81,10 @@ def test_pick_shares():
 def test_harness_prior_range():
     assert fr.harness_prior(0.0, 0.2) == 0.05 and abs(fr.harness_prior(0.2, 0.2) - 0.5) < 1e-12
     assert fr.harness_prior(0.1, 0.0) == 0.05
+
+
+def test_afl_run_time(tmp_path):
+    from harbinger.fuzz import rig
+    assert rig.afl_run_time(tmp_path) == 0
+    (tmp_path / "fuzzer_stats").write_text("start_time        : 1\nrun_time          : 187\nexecs_done : 5\n")
+    assert rig.afl_run_time(tmp_path) == 187

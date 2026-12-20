@@ -465,6 +465,8 @@ def main() -> None:
             def fuzz(arm, sec):
                 ab, cb = afl_bins[arm.name]
                 rec = run_afl(ab, cb, by_name[arm.name], int(sec), rd0 / arm.name, seeds, dct, seen=seen[arm.name])
+                # guard: a slice that ends early still uses up its budget, so the loop cannot spin
+                rec["seconds"] = max(rec["seconds"], 0.5 * sec)
                 # a new crash is dated to the end of the slice it appeared in (conservative)
                 st["timed"] += [(st["offset"] + rec["seconds"], c) for _, c in rec["crashes"]]
                 st["offset"] += rec["seconds"]

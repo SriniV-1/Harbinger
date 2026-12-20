@@ -406,6 +406,15 @@ def afl_command(afl_bin: Path, cmplog_bin: Path | None, seeds: Path, out: Path, 
     return cmd + ["--", str(afl_bin)]
 
 
+def afl_run_time(inst: Path) -> int:
+    """Seconds of fuzzing an AFL++ instance has done so far (fuzzer_stats run_time), 0 if unknown."""
+    st = inst / "fuzzer_stats"
+    if not st.exists():
+        return 0
+    m = re.search(r"^run_time\s*:\s*(\d+)", st.read_text(), re.M)
+    return int(m.group(1)) if m else 0
+
+
 def afl_crash_time(name: str) -> float | None:
     """Seconds into the run, from AFL++'s crash file name (…,time:15134,… is in milliseconds)."""
     m = re.search(r"time:(\d+)", name)
@@ -414,16 +423,24 @@ def afl_crash_time(name: str) -> float | None:
 
 def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: int, run_dir: Path,
             seeds: Path, dictionary: Path | None = None, limit: int = 60, seen: set | None = None) -> dict:
-    """One AFL++ trial, or one more slice of it: when run_dir already holds an AFL++ output, the
-    campaign resumes from its queue (-i -). Crash files named in `seen` are skipped and new ones
-    added to it. The queue is copied to run_dir/corpus at the end (for closeness)."""
-    out = run_dir / "afl"
+    """One AFL++ trial, or one more slice of it: when run_dir already holds an earlier session,
+    a new session starts from that session's queue (in its own output directory: resuming in place
+    with -i - was refused as "directory in use" while the old session's processes wound down, so
+    every later slice exited at once). Crash files named in `seen` are skipped and new ones added
+    to it. The latest queue is copied to run_dir/corpus at the end (for closeness)."""
     run_dir.mkdir(parents=True, exist_ok=True)
-    resume = (out / "default" / "queue").exists()
-    cmd = afl_command(afl_bin.resolve(), cmplog_bin.resolve() if cmplog_bin else None, seeds.resolve(),
+    prev = sorted((d for d in run_dir.glob("afl*") if (d / "default" / "queue").exists()),
+                  key=lambda d: int(d.name[3:] or 0))
+    out = run_dir / ("afl" if not prev else f"afl{len(prev)}")
+    start = seeds
+    if prev:  # previous queue (files only) as this session's seeds
+        start = run_dir / f"seeds{len(prev)}"
+        start.mkdir(exist_ok=True)
+        for f in (prev[-1] / "default" / "queue").iterdir():
+            if f.is_file():
+                shutil.copy(f, start / f"q{len(os.listdir(start))}")
+    cmd = afl_command(afl_bin.resolve(), cmplog_bin.resolve() if cmplog_bin else None, start.resolve(),
                       out.resolve(), seconds, dictionary.resolve() if dictionary else None)
-    if resume:
-        cmd[cmd.index("-i") + 1] = "-"
     t0 = time.time()
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=seconds + 600,
@@ -434,11 +451,11 @@ def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: i
     (run_dir / "log.txt").write_text(log)
     inst = out / "default"
     crashes = []
+    seen = seen if seen is not None else set()
     cdir = inst / "crashes"
-    files = sorted((f for f in cdir.iterdir() if f.name.startswith("id:") and f.name not in (seen or ())),
+    files = sorted((f for f in cdir.iterdir() if f.name.startswith("id:") and f"{out.name}/{f.name}" not in seen),
                    key=lambda f: afl_crash_time(f.name) or 0) if cdir.exists() else []
-    if seen is not None:
-        seen.update(f.name for f in files)
+    seen.update(f"{out.name}/{f.name}" for f in files)
     for f in files[:limit]:
         try:
             q = subprocess.run([str(replay_bin.resolve()), str(f.resolve())], capture_output=True, text=True,
