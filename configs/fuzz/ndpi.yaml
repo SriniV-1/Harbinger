@@ -1,0 +1,40 @@
+# nDPI (ntop/nDPI): deep packet inspection library, one dissector per protocol, and the
+# fuzz harnesses live in its own tree (fuzz/), so each checkout builds with its own harnesses.
+# autogen.sh generates ndpi_config.h / ndpi_define.h; the library is then compiled directly
+# (same include dirs and NDPI_LIB_COMPILATION as src/lib/Makefile). Harnesses that a given
+# version does not have yet simply fail to build and are skipped.
+project: ntop/nDPI
+repo: https://github.com/ntop/nDPI
+oss_fuzz_project: ndpi
+harness_dir: fuzz
+prepare: ["./autogen.sh"]  # writes ndpi_config.h and ndpi_define.h
+apt_packages: [autoconf, automake, libtool, pkg-config, autogen, flex, bison, libpcap-dev, libjson-c-dev, libpcre2-dev, libnuma-dev]
+library_sources:
+  - src/lib/*.c
+  - src/lib/protocols/*.c
+  - src/lib/third_party/src/*.c
+  - src/lib/third_party/src/hll/*.c
+  - fuzz/fuzz_common_code.c
+harness_sources:  # as in fuzz/Makefile.am: only the reader harnesses link the example app's flow code
+  fuzz_ndpi_reader: [example/reader_util.c]
+include_dirs: ["src/lib", "src/include", "src/lib/third_party/include", "example", "fuzz"]
+defines: ["NDPI_LIB_COMPILATION"]
+cflags: ["-Wno-unused-function", "-Wno-error"]
+harnesses:
+  - fuzz_process_packet
+  - fuzz_ndpi_reader
+  - fuzz_config
+  - fuzz_tls_certificate
+  - fuzz_quic_get_crypto_data
+  - fuzz_is_stun
+  - fuzz_dga
+  - fuzz_libinjection
+  - fuzz_serialization
+  - fuzz_community_id
+  - fuzz_filecfg_protocols
+  - fuzz_ds_patricia
+  - fuzz_alg_bytestream
+dictionary: fuzz/dictionary.dict
+link_flags: ["-lpcap", "-ljson-c", "-lm", "-lpthread"]
+seeds: ["tests/pcap/*.pcap*", "tests/cfgs/default/pcap/*.pcap*"]  # the regression captures (moved in 2023), as in tests/ossfuzz.sh
+seed_max_bytes: 1048576  # AFL++ refuses larger inputs
