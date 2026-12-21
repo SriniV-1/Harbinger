@@ -124,3 +124,18 @@ def test_focus_probe_survives_a_slow_seed_pass(monkeypatch, tmp_path):
         raise subprocess.TimeoutExpired(a[0], k.get("timeout"))
     monkeypatch.setattr(rig.subprocess, "run", slow)
     assert rig.focus_probe(tmp_path / "bin", seeds, "f", scratch=tmp_path / "s") == 0
+
+
+def test_runtime_files_land_next_to_the_binaries(tmp_path):
+    from harbinger.fuzz.rig import install_runtime_files
+    src = tmp_path / "src"
+    (src / "lists" / "protocols").mkdir(parents=True)
+    for n in ("1_a.list", "100_malware.list", "protocols/x.list"):
+        (src / "lists" / n).write_text("x")
+    r = Recipe(project="o/p", repo="", oss_fuzz_project="p", include_dirs=[], harnesses=[], library_sources=[],
+               runtime_files=[{"from": "lists/[0-9]*.list", "to": "lists", "exclude": "100_*"},
+                              {"from": "lists/protocols/*.list", "to": "lists/protocols"}])
+    assert install_runtime_files(r, src, tmp_path / "bin") == 2
+    assert (tmp_path / "bin" / "lists" / "1_a.list").exists()
+    assert (tmp_path / "bin" / "lists" / "protocols" / "x.list").exists()
+    assert not (tmp_path / "bin" / "lists" / "100_malware.list").exists()

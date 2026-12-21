@@ -59,6 +59,7 @@ class Recipe:
     exclude_sources: list[str] = field(default_factory=list)  # globs (relative) dropped from library_sources
     harness_sources: dict[str, list[str]] = field(default_factory=dict)  # harness -> extra files (relative) linked into it only
     apt_packages: list[str] = field(default_factory=list)  # system packages the build needs (installed by CI)
+    runtime_files: list[dict] = field(default_factory=list)  # [{from: glob, to: subdir, exclude: name glob}] data a harness reads next to its binary
     prepare: list[str] = field(default_factory=list)  # shell steps run once in the source tree first (e.g. ./autogen.sh)
 
     def harnesses_in(self, src: Path, oss_fuzz_dir: Path) -> Path:
@@ -137,6 +138,20 @@ def prepare_source(r: Recipe, src: Path) -> bool:
     return True
 
 
+def install_runtime_files(r: Recipe, src: Path, bin_dir: Path) -> int:
+    """Copy the data files harnesses load from their own directory (as OSS-Fuzz's build script puts
+    them in $OUT), e.g. nDPI's protocol lists, which later harness versions assert they can read."""
+    n = 0
+    for spec in r.runtime_files:
+        dest = bin_dir / spec.get("to", ".")
+        for f in sorted(glob.glob(str(src / spec["from"]))):
+            if os.path.isfile(f) and not fnmatch.fnmatch(Path(f).name, spec.get("exclude", "")):
+                dest.mkdir(parents=True, exist_ok=True)
+                shutil.copy(f, dest / Path(f).name)
+                n += 1
+    return n
+
+
 def build(r: Recipe, src: Path, harness_dir: Path, out: Path, jobs: int = 4) -> list[Path]:
     prepare_source(r, src)
     (out / "obj").mkdir(parents=True, exist_ok=True)
@@ -152,7 +167,8 @@ def build(r: Recipe, src: Path, harness_dir: Path, out: Path, jobs: int = 4) -> 
         p.wait()
     for c in cmds[n_lib:]:
         subprocess.run(c, check=False)
-    return [p for p in (out / "bin").iterdir() if os.access(p, os.X_OK)]
+    install_runtime_files(r, src, out / "bin")
+    return [p for p in (out / "bin").iterdir() if p.is_file() and os.access(p, os.X_OK)]
 
 
 _SYMS: dict[str, dict[str, list[str]]] = {}
@@ -448,8 +464,9 @@ def build_afl(r: Recipe, src: Path, harness_dir: Path, out: Path, jobs: int = 4)
             p.wait()
         for c in cmds[n_lib:]:
             subprocess.run(c, env=env, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        install_runtime_files(r, src, b / "bin")
         for p in (b / "bin").iterdir():
-            if os.access(p, os.X_OK):
+            if p.is_file() and os.access(p, os.X_OK):
                 bins.setdefault(p.name, {})[variant] = p
     return {h: (v["afl"], v["cmplog"]) for h, v in bins.items() if len(v) == 2}
 

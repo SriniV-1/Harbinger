@@ -39,3 +39,14 @@ dictionary: fuzz/dictionary.dict
 link_flags: ["-lpcap", "-ljson-c", "-lm", "-lpthread"]
 seeds: ["tests/pcap/*.pcap*", "tests/cfgs/default/pcap/*.pcap*"]  # the regression captures (moved in 2023), as in tests/ossfuzz.sh
 seed_max_bytes: 1048576  # AFL++ refuses larger inputs
+runtime_files:  # as tests/ossfuzz.sh copies them to $OUT: the reader harness loads (later: asserts) these from its own directory
+  - {from: "example/*.txt", to: "."}
+  - {from: "example/*.csv", to: "."}
+  - {from: "example/*.conf", to: "."}
+  - {from: "lists/public_suffix_list.dat", to: "."}
+  - {from: "fuzz/ipv*_addresses.txt", to: "."}
+  - {from: "fuzz/bd_param.txt", to: "."}
+  - {from: "fuzz/splt_param.txt", to: "."}
+  - {from: "fuzz/random_list.list", to: "."}
+  - {from: "lists/[0-9]*.list", to: "lists", exclude: "100_malware.list"}  # left out there too
+  - {from: "lists/protocols/*.list", to: "lists/protocols"}
