@@ -109,3 +109,18 @@ def test_prepare_runs_once_and_seed_cap(tmp_path):
 def test_ndpi_recipe_loads():
     r = Recipe.load(Path("configs/fuzz/ndpi.yaml"))
     assert r.prepare and "fuzz_ndpi_reader" in r.harness_sources and "libpcap-dev" in r.apt_packages
+
+
+def test_focus_probe_survives_a_slow_seed_pass(monkeypatch, tmp_path):
+    import subprocess
+
+    from harbinger.fuzz import rig
+    seeds = tmp_path / "seeds"
+    seeds.mkdir()
+    (seeds / "a").write_text("x")
+    monkeypatch.setattr(rig, "focus_candidates", lambda b, f: [f])
+
+    def slow(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], k.get("timeout"))
+    monkeypatch.setattr(rig.subprocess, "run", slow)
+    assert rig.focus_probe(tmp_path / "bin", seeds, "f", scratch=tmp_path / "s") == 0

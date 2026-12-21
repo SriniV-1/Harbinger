@@ -312,9 +312,16 @@ def focus_probe(binary: Path, seeds: Path, focus: str, timeout: int = 120, scrat
     best, best_name = -1, None
     for cand in focus_candidates(binary, focus):
         for _ in range(retries):
-            p = subprocess.run([str(binary.resolve()), str(_probe_dir(seeds, scratch).resolve()), "-runs=0",
-                                f"-focus_function={cand}", f"-artifact_prefix={scratch}/"], cwd=scratch,
-                               capture_output=True, text=True, errors="replace", timeout=timeout, env=_probe_env())
+            try:
+                p = subprocess.run([str(binary.resolve()), str(_probe_dir(seeds, scratch).resolve()), "-runs=0",
+                                    f"-focus_function={cand}", f"-artifact_prefix={scratch}/"],
+                                   cwd=scratch, capture_output=True, text=True, errors="replace", timeout=timeout,
+                                   env=_probe_env())
+            except subprocess.TimeoutExpired:
+                # the seed pass itself outran the limit (a harness that is slow on foreign seeds, e.g.
+                # packet captures fed to a config parser): no count, so treat as not reached
+                best, best_name = max(best, 0), best_name or cand
+                break
             log = p.stdout + p.stderr
             if not focus_was_set(log):
                 break
