@@ -4,7 +4,7 @@ Each known OSS-Fuzz bug is fuzzed on the version just before its fix: 4 trials x
 
 | arm | trials | rediscovered | other crash kinds | rate |
 |---|---|---|---|---|
-| afl_all | 160 | 9 | 25.0 | 6% |
+| afl_all | 164 | 9 | 25.0 | 5% |
 | afl_pick | 164 | 11 | 28.0 | 7% |
 
 Distinct bugs rediscovered at least once: afl_all 4, afl_pick 4 (of 41 bugs run).
@@ -15,7 +15,7 @@ Share of the fuzzer's final inputs that run the buggy function (higher = closer 
 
 | arm | mean closeness | bugs closer than none | bugs further | sign-test p |
 |---|---|---|---|---|
-| afl_all | 0.372 | - | - | - |
+| afl_all | 0.370 | - | - | - |
 | afl_pick | 0.367 | - | - | - |
 
 ## Per bug
@@ -53,7 +53,6 @@ Share of the fuzzer's final inputs that run the buggy function (higher = closer 
 - OSV-2025-149 (2025-02-21, UNKNOWN READ, processClientServerHello <- processTLSBlock <- ndpi_search_tls_udp): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 2 of 1711 in forecast. Found: afl_all 0/4, afl_pick 0/4
 - OSV-2025-449 (2025-06-08, Heap-buffer-overflow READ 11, check_content_type_and_change_protocol <- process_request <- ndpi_check_http_tcp): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 4 of 1741 in forecast. Found: afl_all 0/4, afl_pick 0/4
 - OSV-2022-445 (2022-05-31, Stack-buffer-overflow WRITE {*}, tlsCheckUncommonALPN <- processClientServerHello <- processTLSBlock): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 1 of 1167 in forecast. Found: afl_all 2/4, afl_pick 0/4
-- OSV-2025-484 (2025-06-22, Heap-buffer-overflow READ 2, load_protocols_file_fd): harness fuzz_filecfg_protocols; forecast focus `-`; bug frame rank 95 of 1741 in forecast. Found: afl_pick 0/4
 - OSV-2025-469 (2025-06-23, Use-of-uninitialized-value, ndpi_strdup <- ndpi_detection_process_packet): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 3 of 1741 in forecast. Found: afl_all 0/4, afl_pick 0/4
 - OSV-2025-723 (2025-09-11, Heap-buffer-overflow READ 2, processClientServerHello <- process_tls): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 14 of 1753 in forecast. Found: afl_all 0/4, afl_pick 0/4
 - OSV-2022-483 (2022-06-14, Heap-buffer-overflow READ 4, ndpi_search_dns <- check_ndpi_detection_func <- ndpi_check_flow_func): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 10 of 1167 in forecast. Found: afl_all 1/4, afl_pick 4/4
@@ -61,7 +60,6 @@ Share of the fuzzer's final inputs that run the buggy function (higher = closer 
 - OSV-2022-661 (2022-07-30, Heap-buffer-overflow READ 4, dissect_softether_ip_port <- ndpi_search_softether <- check_ndpi_detection_func): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 9 of 1222 in forecast. Found: afl_all 0/4, afl_pick 0/4
 - OSV-2022-670 (2022-08-05, Heap-buffer-overflow READ 4, dissect_softether_ip_port <- ndpi_search_softether <- check_ndpi_detection_func): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 9 of 1222 in forecast. Found: afl_all 0/4, afl_pick 0/4
 - OSV-2022-691 (2022-08-09, Heap-buffer-overflow READ 1, dissect_softether_host_fqdn <- ndpi_search_softether <- check_ndpi_detection_func): harness fuzz_ndpi_reader; forecast focus `-`; bug frame rank 9 of 1222 in forecast. Found: afl_all 0/4, afl_pick 0/4
+- OSV-2025-484 (2025-06-22, Heap-buffer-overflow READ 2, load_protocols_file_fd): harness fuzz_filecfg_protocols; forecast focus `-`; bug frame rank 95 of 1741 in forecast. Found: afl_all 0/4, afl_pick 0/4
 
-Skipped (no harness built): OSV-2026-21, OSV-2026-21, OSV-2026-659, OSV-2026-659, OSV-2026-678, OSV-2026-678, OSV-2026-1381, OSV-2026-1381, OSV-2026-1481, OSV-2026-1481, OSV-2026-1585, OSV-2026-1585
-
-Skipped (no harness's seeds reach the crash state): OSV-2023-1364, OSV-2023-1364, OSV-2024-293, OSV-2024-293
+Skipped (no harness's seeds reach the crash state): OSV-2023-1364, OSV-2023-1364, OSV-2024-293, OSV-2024-293, OSV-2026-21, OSV-2026-21, OSV-2026-659, OSV-2026-659, OSV-2026-678, OSV-2026-678, OSV-2026-1381, OSV-2026-1381, OSV-2026-1481, OSV-2026-1481, OSV-2026-1585, OSV-2026-1585
