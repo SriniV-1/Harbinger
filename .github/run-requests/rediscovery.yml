@@ -5,12 +5,11 @@
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
 # the exported forecasts in configs/fuzz/rediscovery/<project>.json), `value_profile` turns on
 # libFuzzer's value profile for every arm, `split_trials` one runner per trial, `max_alive` paused AFL++ campaigns kept per afl_adapt trial. Quote `reason`.
-request: 31
+request: 32
 recipe: configs/fuzz/lcms.yaml
-arms: afl_adapt
+arms: afl_adapt,afl_rr,afl_rr_pick
 seconds: 1800
 trials: 6
 split_arms: true
-split_trials: true
-max_alive: 3
-reason: "Adaptive loop v2, one trial per runner, with the shared-memory leak fixed (AFL++ stopped by SIGINT)"
+max_alive: 2
+reason: "Ablation: adaptive loop vs the same paused-campaign machinery without feedback (even and forecast shares, interleaved), 4 trials per runner like afl_all/afl_pick"
