@@ -28,6 +28,7 @@ import json
 import zlib
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -447,8 +448,12 @@ def main() -> None:
         afl_bins = (build_afl(r, src, hdir, a.work / "build_afl" / parent[:12], jobs=a.jobs)
                     if {"afl", "afl2", "afl4", "afl_aim", "afl_all", "afl_pick", "afl_loop"} & set(arms_run) else {})
         by_name = {x.name: x for x in bins}
+        t_plan = time.monotonic()
         pick_w = (harness_weights(afl_bins, by_name, seeds, scores[:a.pick_top])
                   if {"afl_pick", "afl_loop"} & set(arms_run) else {})
+        # the seed passes behind the split are real work a user would wait for; recorded so the
+        # report can say how much planning the forecast split costs (not charged to the budget)
+        plan_seconds = round(time.monotonic() - t_plan, 1) if pick_w else 0.0
 
         def go_harness_loop(t):
             # the closed loop at harness level: each harness is an arm whose prior is the forecast
@@ -517,7 +522,8 @@ def main() -> None:
                     "found": found_at is not None, "time_to_find": found_at, "seconds": round(offset, 1),
                     "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
                     "crash_log": crash_log(timed), "bug_reach_end": reach,
-                    "bug_harness_share": round(w.get(harness.name, 0), 3)}
+                    "bug_harness_share": round(w.get(harness.name, 0), 3),
+                    "plan_seconds": plan_seconds if arm == "afl_pick" else 0.0}
 
         def go_afl(t, arm="afl", foci=None):
             # afl: plain AFL++ (with CmpLog) on the same harness and seeds, one process.
