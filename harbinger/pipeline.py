@@ -138,6 +138,25 @@ def features_for(projects: list[Project], cutoffs: list[pd.Timestamp], horizon: 
     return pd.concat(frames, ignore_index=True)
 
 
+def forecast_only_cutoffs(cfg: dict) -> list[pd.Timestamp]:
+    """Cutoffs after `cutoff_end` up to `forecast_until` (config): quarters whose label window has
+    not closed yet. Walk-forward still forecasts them (training only ever uses cutoffs whose window
+    closed before the forecast date), so later bugs get a forecast made before their fix, but they
+    are left out of every evaluation metric, whose labels would be incomplete."""
+    until = cfg.get("forecast_until")
+    if not until:
+        return []
+    step = cfg.get("cutoff_step_months", 3)
+    later = quarterly_cutoffs(cfg["cutoff_end"], until, step)
+    end = pd.Timestamp(cfg["cutoff_end"], tz="UTC")
+    return [t for t in later if t > end]
+
+
+def evaluated(preds: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """The forecasts whose label window has closed (cutoff <= cutoff_end): the ones metrics may use."""
+    return preds[preds["cutoff"] <= pd.Timestamp(cfg["cutoff_end"], tz="UTC")]
+
+
 def quarterly_cutoffs(start: str, end: pd.Timestamp | str, step_months: int = 3) -> list[pd.Timestamp]:
     end = pd.Timestamp(end)
     if end.tzinfo is not None:

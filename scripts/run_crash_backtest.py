@@ -25,7 +25,7 @@ from harbinger.data.osv import normalize_repo  # noqa: E402
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top  # noqa: E402
 from harbinger.labels.root_cause import crash_index, frame_function  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table, load_project, repo_slug, dataset_dir  # noqa: E402
+from harbinger.pipeline import dataset_dir, evaluated, load_config, load_fix_table, load_project, repo_slug  # noqa: E402
 from scripts.run_function_backtest import BASELINES, add_propagated, walk_forward  # noqa: E402
 
 MAX_MATCHES = 5
@@ -72,6 +72,10 @@ def main():
                     help="save TreeSHAP reasons for each project's top-N crash forecasts and all positives")
     ap.add_argument("--save-preds", default=None,
                     help="pickle walk-forward scores (project, cutoff, path, name, p_crash_model, ...) here")
+    ap.add_argument("--forecast-from", default=None,
+                    help="only forecast quarters from this date (training still uses every earlier quarter); "
+                         "with --append-to, add them to an existing predictions file and skip the metrics")
+    ap.add_argument("--append-to", default=None, help="predictions pickle whose rows before --forecast-from are kept")
     args = ap.parse_args()
     cfg = load_config(args.config)
     cache = Path(args.cache)
@@ -94,10 +98,12 @@ def main():
           f"patch positives {int(data['patch_label'].sum())}, both {int((data.crash_label & data.patch_label).sum())}",
           flush=True)
     feats_keep = features + ["path", "name", "project", "cutoff"]
-    patch = walk_forward(data[feats_keep].assign(label=data["patch_label"]), horizon, features=features)
+    test_from = pd.Timestamp(args.forecast_from, tz="UTC") if args.forecast_from else None
+    patch = walk_forward(data[feats_keep].assign(label=data["patch_label"]), horizon, features=features,
+                         test_from=test_from)
     crash = walk_forward(data[feats_keep].assign(label=data["crash_label"], explain_also=data["patch_label"]),
                          horizon, features=features,
-                         explain_top=args.explain_top)
+                         explain_top=args.explain_top, test_from=test_from)
     p = crash.rename(columns={"p_model": "p_crash_model"})
     assert (p["path"].to_numpy() == patch["path"].to_numpy()).all()
     p["p_patch_model"] = patch["p_model"].to_numpy()
@@ -110,7 +116,14 @@ def main():
         out["patch_label"] = patch["label"].to_numpy()
         if "why" in p:
             out["why"] = p["why"].to_numpy()
+        if args.append_to:
+            base = pd.read_pickle(args.append_to)
+            out = pd.concat([base[base["cutoff"] < test_from], out], ignore_index=True)
         out.to_pickle(args.save_preds)
+        if args.append_to:
+            print(f"{args.save_preds}: {len(out):,} rows, cutoffs up to {out['cutoff'].max().date()}")
+            return
+    p = evaluated(p, cfg)  # metrics only on quarters whose label window has closed
     names = {"p_crash_model": "Model trained on crash sites", "p_patch_model": "Model trained on patch sites",
              "p_fnhist": "Baseline: function fix history", "p_size": "Baseline: function size (LOC)",
              "p_histsize": "Baseline: fix history, then size",

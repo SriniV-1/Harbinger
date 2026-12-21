@@ -5,6 +5,7 @@ ecosystem: OSS-Fuzz
 horizon_days: 90
 cutoff_start: "2021-01-01"
 cutoff_end: "2026-07-01"
+forecast_until: "2026-10-01"  # forecast-only quarters after cutoff_end: label window still open, never scored
 cutoff_step_months: 3
 projects:
   - https://github.com/ntop/nDPI

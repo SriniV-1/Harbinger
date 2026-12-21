@@ -146,3 +146,19 @@ def test_afl_stat(tmp_path):
     (tmp_path / "fuzzer_stats").write_text("corpus_count      : 242\ncorpus_found      : 114\n")
     assert afl_stat(tmp_path, "corpus_found") == 114 and afl_stat(tmp_path, "nope") is None
     assert afl_stat(tmp_path / "missing", "corpus_found") is None
+
+
+def test_descendants_finds_grandchildren_in_other_sessions():
+    import os
+    import subprocess
+    import time
+
+    from harbinger.fuzz.rig import descendants
+    p = subprocess.Popen(["bash", "-c", "setsid sleep 30 & sleep 30"], start_new_session=True)
+    time.sleep(0.5)
+    kids = descendants(p.pid)
+    assert len(kids) >= 2
+    for k in kids:
+        os.kill(k, 9)
+    p.kill()
+    p.wait()

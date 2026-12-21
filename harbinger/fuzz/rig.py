@@ -567,6 +567,26 @@ def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: i
             "cmd": shlex.join(cmd)}
 
 
+def descendants(pid: int) -> list[int]:
+    """Every live descendant of a process (from /proc), whatever session or group it moved to."""
+    children: dict[int, list[int]] = {}
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            stat = (d / "stat").read_text()
+        except OSError:
+            continue
+        ppid = int(stat.rsplit(")", 1)[1].split()[1])  # the command name may hold spaces or ')'
+        children.setdefault(ppid, []).append(int(d.name))
+    out, todo = [], [pid]
+    while todo:
+        for c in children.get(todo.pop(), []):
+            out.append(c)
+            todo.append(c)
+    return out
+
+
 class AflPool:
     """One AFL++ campaign per harness, all kept alive and time-sliced: a slice resumes one campaign
     (SIGCONT to its process group: afl-fuzz, fork server, CmpLog server) and pauses it again
@@ -621,14 +641,24 @@ class AflPool:
                                 cwd=d, start_new_session=True)
 
     def _stop(self, h: str) -> None:
+        """Kill a campaign with everything it started. AFL++ moves its fork servers (target and
+        CmpLog) into sessions of their own, so killing afl-fuzz's process group left them running,
+        each holding a sanitizer build's memory: every eviction leaked about 1 GB until CI runners
+        were shut down."""
         import signal
         p = self.procs.pop(h, None)
         if h in self.order:
             self.order.remove(h)
         if p is None:
             return
+        kids = descendants(p.pid)
         self._signal_proc(p, signal.SIGCONT)
         self._signal_proc(p, signal.SIGKILL)
+        for pid in kids:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
         try:
             p.wait(timeout=30)
         except subprocess.TimeoutExpired:

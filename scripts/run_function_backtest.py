@@ -36,7 +36,8 @@ from harbinger.forecast.function_features import (  # noqa: E402
     FUNCTION_FEATURES, build_function_features, function_fix_table,
 )
 from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, score  # noqa: E402
-from harbinger.pipeline import load_config, load_fix_table, load_project, quarterly_cutoffs, repo_slug, dataset_dir  # noqa: E402
+from harbinger.pipeline import (dataset_dir, evaluated, forecast_only_cutoffs, load_config, load_fix_table,  # noqa: E402
+                                load_project, quarterly_cutoffs, repo_slug)
 
 BASELINES = {
     "p_fnhist": ["fn_sec_fixes_all", "name_sec_fixes_all"],
@@ -296,6 +297,7 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     horizon = cfg["horizon_days"]
     cutoffs = quarterly_cutoffs(cfg["cutoff_start"], cfg["cutoff_end"], cfg["cutoff_step_months"])
+    cutoffs += forecast_only_cutoffs(cfg)
     fix_table, _ = load_fix_table(cfg, cache)
     oss_repo = clone_or_update(OSS_FUZZ_URL, cache / "repos")
     oss_cache = BlobCache(cache / "functions" / f"{oss_repo.name}.pkl")
@@ -306,8 +308,23 @@ def main():
     for url in urls:
         slot = dataset_dir(cache, "fdata") / (repo_slug(url) + ".pkl")
         if slot.exists() and not args.rebuild:
+            d = pickle.loads(slot.read_bytes())
+            missing = [t for t in cutoffs if len(d) and t not in set(d["cutoff"])]
+            if missing and missing[0] > pd.Timestamp(cfg["cutoff_end"], tz="UTC"):
+                # a built project only lacks the newest (forecast-only) quarters: add just those
+                gslot = dataset_dir(cache, "fgraph") / slot.name
+                graphs = pickle.loads(gslot.read_bytes()) if gslot.exists() else {}
+                new = project_dataset(url, fix_table, cache, missing, horizon, oss_repo, oss_cache, oss_index,
+                                      graphs, sidecars)
+                if len(new):
+                    # columns added after a build (e.g. crash_label) are recomputed by the scripts that use them
+                    d = pd.concat([d, new.reindex(columns=d.columns)], ignore_index=True)
+                    slot.write_bytes(pickle.dumps(d, protocol=pickle.HIGHEST_PROTOCOL))
+                    gslot.parent.mkdir(parents=True, exist_ok=True)
+                    gslot.write_bytes(pickle.dumps(graphs, protocol=pickle.HIGHEST_PROTOCOL))
+                print(f"{url}: +{len(new):,} rows for {', '.join(str(t.date()) for t in missing)}", flush=True)
             if not args.build_only:  # building only: no need to hold finished projects in memory
-                frames.append(pickle.loads(slot.read_bytes()))
+                frames.append(d)
             continue
         t0 = time.time()
         graphs: dict = {}
@@ -357,6 +374,7 @@ def main():
                              loc_powers=tuple(float(x) for x in args.loc_powers.split(",") if x),
                              tier_model=args.tier_model)
         preds.to_pickle(pred_path)
+    preds = evaluated(preds, cfg)  # forecast-only quarters (labels still open) are not scored
     preds["p_hybrid"] = hybrid_score(preds)
     preds["p_hybrid_line"] = hybrid_score(preds, per_line=True)
     cols = ["p_model", "p_hybrid", "p_hybrid_line", *BASELINES, "p_histsize"]
