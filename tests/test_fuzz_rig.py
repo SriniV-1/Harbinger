@@ -139,3 +139,10 @@ def test_runtime_files_land_next_to_the_binaries(tmp_path):
     assert (tmp_path / "bin" / "lists" / "1_a.list").exists()
     assert (tmp_path / "bin" / "lists" / "protocols" / "x.list").exists()
     assert not (tmp_path / "bin" / "lists" / "100_malware.list").exists()
+
+
+def test_afl_stat(tmp_path):
+    from harbinger.fuzz.rig import afl_stat
+    (tmp_path / "fuzzer_stats").write_text("corpus_count      : 242\ncorpus_found      : 114\n")
+    assert afl_stat(tmp_path, "corpus_found") == 114 and afl_stat(tmp_path, "nope") is None
+    assert afl_stat(tmp_path / "missing", "corpus_found") is None

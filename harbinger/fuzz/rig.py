@@ -490,6 +490,15 @@ def afl_run_time(inst: Path) -> int:
     return int(m.group(1)) if m else 0
 
 
+def afl_stat(inst: Path, key: str) -> int | None:
+    """An integer field of an AFL++ instance's fuzzer_stats, None if missing."""
+    st = inst / "fuzzer_stats"
+    if not st.exists():
+        return None
+    m = re.search(rf"^{key}\s*:\s*(\d+)", st.read_text(), re.M)
+    return int(m.group(1)) if m else None
+
+
 def afl_crash_time(name: str) -> float | None:
     """Seconds into the run, from AFL++'s crash file name (…,time:15134,… is in milliseconds)."""
     m = re.search(r"time:(\d+)", name)
@@ -556,6 +565,166 @@ def run_afl(afl_bin: Path, cmplog_bin: Path | None, replay_bin: Path, seconds: i
             "cov": int(stats["edges_found"]) if stats.get("edges_found", "").isdigit() else None,
             "execs": int(stats["execs_done"]) if stats.get("execs_done", "").isdigit() else None,
             "cmd": shlex.join(cmd)}
+
+
+class AflPool:
+    """One AFL++ campaign per harness, all kept alive and time-sliced: a slice resumes one campaign
+    (SIGCONT to its process group: afl-fuzz, fork server, CmpLog server) and pauses it again
+    (SIGSTOP) when the slice ends. Switching harness costs nothing and every campaign keeps its own
+    queue, calibration and scheduling state. Seconds are wall-clock seconds of the slice."""
+
+    def __init__(self, bins: dict[str, tuple[Path, Path | None, Path]], run_dir: Path, seeds: Path,
+                 dictionary: Path | None = None, limit: int = 60, max_alive: int = 3):
+        """bins: harness -> (afl binary, cmplog binary, replay binary). A paused sanitizer build still
+        holds its memory (0.4-0.6 GB per campaign on Little-CMS), so at most `max_alive` campaigns are
+        kept; the least recently run one beyond that is stopped and, if chosen again, restarted
+        from its own queue in a new session directory (afl1, afl2, ...)."""
+        self.bins, self.run_dir, self.seeds, self.dict, self.limit = bins, run_dir, seeds, dictionary, limit
+        self.max_alive = max_alive
+        self.procs: dict[str, subprocess.Popen] = {}
+        self.session: dict[str, int] = {h: 0 for h in bins}
+        self.order: list[str] = []  # alive campaigns, least recently run first
+        self.restarts = 0
+        self.seen: dict[str, set[str]] = {h: set() for h in bins}
+        self.last_queue: dict[str, int] = {h: 0 for h in bins}
+        self.last_found: dict[str, int] = {h: 0 for h in bins}
+        self.elapsed = 0.0  # fuzzing seconds over all slices so far (the campaign clock)
+        self.crashes: list[tuple[float, Crash]] = []
+        self.kinds: set[tuple] = set()  # crash signatures seen in any harness
+
+    def _out(self, h: str, session: int | None = None) -> Path:
+        s = self.session[h] if session is None else session
+        return self.run_dir / h / ("afl" if s == 0 else f"afl{s}")
+
+    def _inst(self, h: str) -> Path:
+        return self._out(h) / "default"
+
+    def _start(self, h: str) -> subprocess.Popen:
+        ab, cb, _ = self.bins[h]
+        d = self.run_dir / h
+        d.mkdir(parents=True, exist_ok=True)
+        start = self.seeds
+        if self._inst(h).exists():  # restart after eviction: new session from this campaign's queue
+            q = self._inst(h) / "queue"
+            self.session[h] += 1
+            self.restarts += 1
+            start = d / f"seeds{self.session[h]}"
+            start.mkdir(exist_ok=True)
+            for i, f in enumerate(sorted(x for x in q.iterdir() if x.is_file()) if q.exists() else []):
+                shutil.copy(f, start / f"q{i}")
+            self.last_queue[h] = self.last_found[h] = 0  # a new session counts from zero; its seeds are old finds
+        # -V far beyond any budget: the pool, not AFL++, decides when a campaign stops
+        cmd = afl_command(ab.resolve(), cb.resolve() if cb else None, start.resolve(), self._out(h).resolve(),
+                          10 ** 7, self.dict.resolve() if self.dict else None)
+        log = (d / f"log{self.session[h]}.txt").open("w")
+        return subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, **AFL_ENV},
+                                cwd=d, start_new_session=True)
+
+    def _stop(self, h: str) -> None:
+        import signal
+        p = self.procs.pop(h, None)
+        if h in self.order:
+            self.order.remove(h)
+        if p is None:
+            return
+        self._signal_proc(p, signal.SIGCONT)
+        self._signal_proc(p, signal.SIGKILL)
+        try:
+            p.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            pass
+
+    @staticmethod
+    def _signal_proc(p: subprocess.Popen, sig: int) -> None:
+        if p.poll() is None:
+            try:
+                os.killpg(p.pid, sig)
+            except ProcessLookupError:
+                pass
+
+    def _signal(self, h: str, sig: int) -> None:
+        p = self.procs.get(h)
+        if p is not None:
+            self._signal_proc(p, sig)
+
+    def queue_size(self, h: str) -> int:
+        q = self._inst(h) / "queue"
+        return sum(1 for f in q.iterdir() if f.name.startswith("id:")) if q.exists() else 0
+
+    def run(self, h: str, seconds: float) -> dict:
+        """Fuzz harness h for `seconds`, then pause it. Returns seconds spent, new queue entries
+        (discoveries), and the new crashes, replayed on the libFuzzer build and dated on the campaign
+        clock by their file time."""
+        import signal
+        if h not in self.procs or self.procs[h].poll() is not None:
+            self.procs.pop(h, None)
+            while len(self.order) >= self.max_alive:
+                self._stop(self.order[0])
+            t0 = time.time()
+            self.procs[h] = self._start(h)
+        else:
+            t0 = time.time()
+            self._signal(h, signal.SIGCONT)
+        if h in self.order:
+            self.order.remove(h)
+        self.order.append(h)
+        end = t0 + seconds
+        while time.time() < end and self.procs[h].poll() is None:
+            time.sleep(min(1.0, max(end - time.time(), 0)))
+        self._signal(h, signal.SIGSTOP)
+        took = time.time() - t0
+        q = self.queue_size(h)
+        found = afl_stat(self._inst(h), "corpus_found")  # inputs found by fuzzing, seeds excluded
+        if found is None:  # stats not written yet: fall back on queue growth after the first slice
+            found = self.last_found[h] + (max(q - self.last_queue[h], 0) if self.last_queue[h] else 0)
+        new = max(found - self.last_found[h], 0)
+        self.last_found[h], self.last_queue[h] = found, q
+        found = self._new_crashes(h, t0)
+        self.elapsed += took
+        sigs = {(c.kind, tuple(c.frames[:3])) for _, c in found} - self.kinds
+        self.kinds |= sigs
+        # crashes = new distinct crash kinds (AFL++ saves many files for one bug)
+        return {"seconds": round(took, 1), "new": new, "crashes": len(sigs), "queue": q}
+
+    def _new_crashes(self, h: str, t0: float) -> list[tuple[float, Crash]]:
+        cdir = self._inst(h) / "crashes"
+        if not cdir.exists():
+            return []
+        tag = self._out(h).name
+        files = sorted((f for f in cdir.iterdir() if f.name.startswith("id:") and f"{tag}/{f.name}" not in self.seen[h]),
+                       key=lambda f: f.stat().st_mtime)
+        self.seen[h].update(f"{tag}/{f.name}" for f in files)
+        out = []
+        for f in files[:self.limit]:
+            try:
+                q = subprocess.run([str(self.bins[h][2].resolve()), str(f.resolve())], capture_output=True,
+                                   text=True, errors="replace", timeout=60, env=_env(), cwd=self.run_dir / h)
+            except subprocess.TimeoutExpired:
+                continue
+            c = parse_report(q.stdout + q.stderr)
+            if c is not None:
+                when = self.elapsed + min(max(f.stat().st_mtime - t0, 0.0), time.time() - t0)
+                out.append((round(when, 1), c))
+        self.crashes += out
+        return out
+
+    def close(self) -> None:
+        """Stop every campaign and copy each queue to <run_dir>/<harness>/corpus (for reach probes)."""
+        for h in list(self.procs):
+            self._stop(h)
+        for h in self.bins:
+            q, corpus = self._inst(h) / "queue", self.run_dir / h / "corpus"
+            if q.exists():
+                shutil.rmtree(corpus, ignore_errors=True)
+                corpus.mkdir()
+                for i, f in enumerate(sorted(x for x in q.iterdir() if x.is_file())):
+                    shutil.copy(f, corpus / f"q{i}")
+
+    def __enter__(self) -> "AflPool":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self.close()
 
 
 def _afl_crashes(inst: Path, replay_bin: Path, cwd: Path, limit: int = 60) -> list[tuple[float, Crash]]:

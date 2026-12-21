@@ -71,7 +71,8 @@ jobs:
                   (["--weighted"] if req.get("weighted") else []) + \
                   (["--since", str(req["since"])] if req.get("since") else []) + \
                   (["--value-profile"] if req.get("value_profile") else []) + \
-                  (["--prefer-rare"] if req.get("prefer_rare") else [])  # must match the exported forecasts
+                  (["--prefer-rare"] if req.get("prefer_rare") else []) + \
+                  (["--max-alive", str(req["max_alive"])] if req.get("max_alive") else [])  # must match the exported forecasts
           print("extra=" + " ".join(extra))
           print("armsets=" + json.dumps(arms.split(",") if req.get("split_arms") else [arms]))
           r = yaml.safe_load(open(recipe))

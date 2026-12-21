@@ -1,0 +1,96 @@
+"""Adaptive harness scheduling: move fuzzing time to the harnesses that are still making progress.
+
+A project has many fuzz harnesses and nobody knows which one holds the next bug. A fixed split
+(even, or weighted by the forecast) decides once. This scheduler decides every slice, from two
+signals:
+
+- the forecast: how much predicted risk each harness's inputs reach (its weight w_h, the same
+  number the forecast split uses), and
+- feedback: how fast each harness is still finding new behaviour (new queue entries per second,
+  AFL++'s own measure of progress). A harness that has stopped finding new paths has, as far as
+  the fuzzer can tell, mostly been explored; one that keeps finding them is still at a frontier,
+  and in Harbinger's coverage study newly reached functions crash 4.8x more often than the rest.
+
+Model, per harness h: discoveries in a slice of t seconds ~ Poisson(r_h t), r_h ~ Gamma(a + D_h,
+b + T_h), where D_h and T_h are the harness's discoveries and seconds, discounted by `decay` each
+time it runs again (discovery rates fall as a campaign goes on, so old slices should count less).
+Each slice: warm-up first (every harness once, in forecast order, so none is starved), then
+Thompson sampling of score_h = r_h x (floor / n + (1 - floor) w_h): with equal progress the time
+follows the forecast split, and it shifts toward harnesses that keep discovering. A new crash
+counts as `crash_bonus` discoveries.
+
+The fuzzing itself is a pool of AFL++ processes paused and resumed between slices
+(rig.AflPool), so switching harness costs nothing; restarting a campaign each slice (the first
+closed loop) re-ran every queue entry and threw away AFL++'s own scheduling state.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+
+
+@dataclass
+class Harness:
+    name: str
+    weight: float  # forecast share (sums to 1 over harnesses); equal weights = no forecast
+    seconds: float = 0.0
+    slices: int = 0
+    disc: float = 0.0  # discounted discoveries
+    expo: float = 0.0  # discounted seconds
+    crashes: int = 0
+    history: list[dict] = field(default_factory=list)
+
+
+class Scheduler:
+    def __init__(self, harnesses: list[Harness], a: float = 1.0, b: float = 30.0, decay: float = 0.7,
+                 floor: float = 0.5, crash_bonus: float = 5.0, seed: int = 0):
+        """Prior rate a/b discoveries per second (1 per 30 s) is weak: one warm-up slice dominates it."""
+        if not harnesses:
+            raise ValueError("no harnesses")
+        self.h, self.a, self.b, self.decay, self.floor, self.bonus = harnesses, a, b, decay, floor, crash_bonus
+        self.rng = np.random.default_rng(seed)
+
+    def share(self, x: Harness) -> float:
+        return self.floor / len(self.h) + (1 - self.floor) * x.weight
+
+    def choose(self) -> Harness:
+        cold = [x for x in self.h if x.slices == 0]
+        if cold:  # warm-up: every harness once, highest forecast weight first
+            return max(cold, key=lambda x: (x.weight, x.name))
+        return max(self.h, key=lambda x: self.rng.gamma(self.a + x.disc, 1.0 / (self.b + x.expo)) * self.share(x))
+
+    def update(self, x: Harness, seconds: float, discoveries: int, crashes: int) -> None:
+        x.disc = x.disc * self.decay + discoveries + self.bonus * crashes
+        x.expo = x.expo * self.decay + seconds
+        x.seconds += seconds
+        x.slices += 1
+        x.crashes += crashes
+        x.history.append({"seconds": round(seconds, 1), "new": discoveries, "crashes": crashes})
+
+
+def slice_plan(budget: float, n: int, min_slice: float = 30.0) -> tuple[float, float]:
+    """(warm-up slice, later slice) seconds: warm-up takes about a quarter of the budget in total,
+    later slices are about twice the even share of one round, never under `min_slice`."""
+    warm = max(min_slice, budget / (4 * n))
+    later = max(min_slice, budget / (2 * n))
+    return warm, later
+
+
+def run_schedule(sched: Scheduler, budget: float, fuzz: Callable[[Harness, float], dict],
+                 min_slice: float = 30.0) -> list[dict]:
+    """Spend `budget` seconds. fuzz(h, seconds) runs h for that long and returns a record with
+    'seconds' (actually spent), 'new' (new queue entries) and 'crashes' (new distinct crashes)."""
+    warm, later = slice_plan(budget, len(sched.h), min_slice)
+    spent, events = 0.0, []
+    while spent < budget - 1:
+        x = sched.choose()
+        sec = min(warm if x.slices == 0 else later, budget - spent)
+        rec = fuzz(x, sec)
+        took = max(float(rec.get("seconds", sec)), 0.5 * sec)  # a slice that ends early still costs budget
+        sched.update(x, took, int(rec.get("new", 0)), int(rec.get("crashes", 0)))
+        spent += took
+        events.append({"t": round(spent, 1), "harness": x.name, "seconds": round(took, 1),
+                       "new": int(rec.get("new", 0)), "crashes": int(rec.get("crashes", 0))})
+    return events
