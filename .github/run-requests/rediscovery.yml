@@ -5,10 +5,11 @@
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
 # the exported forecasts in configs/fuzz/rediscovery/<project>.json), `value_profile` turns on
 # libFuzzer's value profile for every arm, `split_trials` one runner per trial. Quote `reason`.
-request: 25
+request: 26
 recipe: configs/fuzz/ndpi.yaml
 arms: afl_all,afl_pick
+bugs: [40, 43, 44, 45, 46, 47, 48]
 seconds: 1800
 trials: 4
 split_arms: true
-reason: "nDPI: even time over its test programs vs time split by forecast, 49 known bugs, 4 x 30 min"
+reason: "nDPI: redo the 2026 versions (autogen no longer runs configure) and bug 40 (probe timeout), same setup as request 25"

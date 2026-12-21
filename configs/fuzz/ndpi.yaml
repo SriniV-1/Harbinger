@@ -7,7 +7,8 @@ project: ntop/nDPI
 repo: https://github.com/ntop/nDPI
 oss_fuzz_project: ndpi
 harness_dir: fuzz
-prepare: ["./autogen.sh"]  # writes ndpi_config.h and ndpi_define.h
+# autogen.sh ran configure itself until 2026; later versions only generate it, so run it when the headers are missing
+prepare: ["./autogen.sh", "test -f src/include/ndpi_config.h || ./configure"]  # writes ndpi_config.h and ndpi_define.h
 apt_packages: [autoconf, automake, libtool, pkg-config, autogen, flex, bison, libpcap-dev, libjson-c-dev, libpcre2-dev, libnuma-dev]
 library_sources:
   - src/lib/*.c
