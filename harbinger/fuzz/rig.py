@@ -652,8 +652,16 @@ class AflPool:
         if p is None:
             return
         kids = descendants(p.pid)
+        # resume, then ask afl-fuzz to stop: on SIGINT it removes its shared-memory coverage maps;
+        # killed outright it leaves them behind (System V segments outlive the process), which
+        # leaked ~25 MB per stopped campaign, ~5 GB in one 4-trial run, until CI runners died
         self._signal_proc(p, signal.SIGCONT)
-        self._signal_proc(p, signal.SIGKILL)
+        if p.poll() is None:
+            p.send_signal(signal.SIGINT)
+            try:
+                p.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                self._signal_proc(p, signal.SIGKILL)
         for pid in kids:
             try:
                 os.kill(pid, signal.SIGKILL)
