@@ -44,12 +44,20 @@ class Harness:
 
 
 class Scheduler:
+    POLICIES = ("adapt", "even", "forecast")
+
     def __init__(self, harnesses: list[Harness], a: float = 1.0, b: float = 30.0, decay: float = 0.7,
-                 floor: float = 0.5, crash_bonus: float = 5.0, seed: int = 0):
-        """Prior rate a/b discoveries per second (1 per 30 s) is weak: one warm-up slice dominates it."""
+                 floor: float = 0.5, crash_bonus: float = 5.0, seed: int = 0, policy: str = "adapt"):
+        """Prior rate a/b discoveries per second (1 per 30 s) is weak: one warm-up slice dominates it.
+        policy "even" and "forecast" are the no-feedback ablations on the same machinery (same pool,
+        warm-up and slices): after warm-up the next slice goes to the harness furthest below its fixed
+        share (equal, or the forecast share), so only the use of feedback differs from "adapt"."""
         if not harnesses:
             raise ValueError("no harnesses")
+        if policy not in self.POLICIES:
+            raise ValueError(f"policy must be one of {self.POLICIES}")
         self.h, self.a, self.b, self.decay, self.floor, self.bonus = harnesses, a, b, decay, floor, crash_bonus
+        self.policy = policy
         self.rng = np.random.default_rng(seed)
 
     def share(self, x: Harness) -> float:
@@ -59,6 +67,10 @@ class Scheduler:
         cold = [x for x in self.h if x.slices == 0]
         if cold:  # warm-up: every harness once, highest forecast weight first
             return max(cold, key=lambda x: (x.weight, x.name))
+        if self.policy != "adapt":
+            total = sum(x.seconds for x in self.h)
+            target = (lambda x: 1 / len(self.h)) if self.policy == "even" else self.share
+            return max(self.h, key=lambda x: (target(x) * total - x.seconds, target(x), x.name))
         return max(self.h, key=lambda x: self.rng.gamma(self.a + x.disc, 1.0 / (self.b + x.expo)) * self.share(x))
 
     def update(self, x: Harness, seconds: float, discoveries: int, crashes: int) -> None:

@@ -43,3 +43,16 @@ def test_short_slices_still_cost_budget():
     s = Scheduler([Harness("a", 1.0)])
     ev = run_schedule(s, 300, lambda x, sec: {"seconds": 0.0, "new": 0, "crashes": 0})
     assert len(ev) <= 300 / 15 + 1
+
+
+def test_fixed_policies_ignore_feedback_and_hold_their_shares():
+    weights = [0.02] * 5 + [0.18] * 5  # sums to 1
+    for policy in ("even", "forecast"):
+        hs = [Harness(f"h{i}", w) for i, w in enumerate(weights)]
+        s = Scheduler(hs, floor=0.0, policy=policy)
+        # feedback says h0 is the only harness still discovering: the fixed policies must not care
+        run_schedule(s, 6000, lambda x, sec: {"seconds": sec, "new": 100 if x.name == "h0" else 0, "crashes": 0})
+        tot = sum(x.seconds for x in hs)
+        for x in hs:
+            want = 0.1 if policy == "even" else x.weight
+            assert abs(x.seconds / tot - want) < 0.05
