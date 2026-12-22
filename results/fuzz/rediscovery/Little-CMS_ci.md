@@ -9,7 +9,7 @@ Each known OSS-Fuzz bug is fuzzed on the version just before its fix: 6 trials x
 | afl_all | 90 | 14 | 548.0 | 16% |
 | afl_pick | 90 | 16 | 555.0 | 18% |
 | afl_loop | 90 | 6 | 388.0 | 7% |
-| afl_adapt | 90 | 15 | 625.0 | 17% |
+| afl_adapt | 90 | 15 | 620.0 | 17% |
 | afl_adapt_grow | 84 | 10 | 488.0 | 12% |
 | afl_rr | 90 | 13 | 687.0 | 14% |
 | afl_rr_pick | 90 | 10 | 713.0 | 11% |
@@ -33,7 +33,7 @@ Share of the fuzzer's final inputs that run the buggy function (higher = closer 
 | afl_all | 0.269 | 14 | 1 | 0.00 |
 | afl_pick | 0.292 | 14 | 1 | 0.00 |
 | afl_loop | 0.231 | 11 | 1 | 0.01 |
-| afl_adapt | 0.268 | 13 | 2 | 0.01 |
+| afl_adapt | 0.267 | 13 | 2 | 0.01 |
 | afl_adapt_grow | 0.268 | 12 | 2 | 0.01 |
 | afl_rr | 0.273 | 13 | 2 | 0.01 |
 | afl_rr_pick | 0.253 | 14 | 1 | 0.00 |
