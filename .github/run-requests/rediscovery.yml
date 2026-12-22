@@ -5,11 +5,11 @@
 # splits the forecast arm's time by forecast probability, `since` the first fix date (must match
 # the exported forecasts in configs/fuzz/rediscovery/<project>.json), `value_profile` turns on
 # libFuzzer's value profile for every arm, `split_trials` one runner per trial, `max_alive` paused AFL++ campaigns kept per afl_adapt trial. Quote `reason`.
-request: 33
-recipe: configs/fuzz/ndpi.yaml
-arms: afl_adapt,afl_rr,afl_rr_pick
+request: 34
+recipe: configs/fuzz/lcms.yaml
+arms: afl_adapt_grow
 seconds: 1800
-trials: 4
+trials: 6
 split_arms: true
 max_alive: 2
-reason: "nDPI: adaptive loop and its no-feedback ablations (interleaved even / forecast shares), 49 bugs x 4 x 30 min; afl_all/afl_pick rows from requests 25-27 stay"
+reason: "Adaptive loop with growing slices (a harness chosen again in a row gets longer runs), same setup as request 32; queued behind the nDPI run"
