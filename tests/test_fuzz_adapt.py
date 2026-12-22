@@ -56,3 +56,15 @@ def test_fixed_policies_ignore_feedback_and_hold_their_shares():
         for x in hs:
             want = 0.1 if policy == "even" else x.weight
             assert abs(x.seconds / tot - want) < 0.05
+
+
+def test_grow_lengthens_repeated_slices_and_resets_on_switch():
+    hs = [Harness(f"h{i}", 1 / 8) for i in range(8)]  # later slice 250 s, cap 1000 s
+    s = Scheduler(hs, floor=0.0, seed=0)
+    ev = run_schedule(s, 4000, lambda x, sec: {"seconds": sec, "new": 200 if x.name == "h3" else 0, "crashes": 0},
+                      grow=True)
+    lens = [e["seconds"] for e in ev[8:]]  # after warm-up
+    assert max(lens) > 250 and max(lens) <= 1000
+    plain = run_schedule(Scheduler([Harness(f"h{i}", 1 / 8) for i in range(8)], floor=0.0, seed=0), 4000,
+                         lambda x, sec: {"seconds": sec, "new": 200 if x.name == "h3" else 0, "crashes": 0})
+    assert max(e["seconds"] for e in plain) <= 250

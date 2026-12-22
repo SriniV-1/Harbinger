@@ -91,14 +91,22 @@ def slice_plan(budget: float, n: int, min_slice: float = 30.0) -> tuple[float, f
 
 
 def run_schedule(sched: Scheduler, budget: float, fuzz: Callable[[Harness, float], dict],
-                 min_slice: float = 30.0) -> list[dict]:
+                 min_slice: float = 30.0, grow: bool = False) -> list[dict]:
     """Spend `budget` seconds. fuzz(h, seconds) runs h for that long and returns a record with
-    'seconds' (actually spent), 'new' (new queue entries) and 'crashes' (new distinct crashes)."""
+    'seconds' (actually spent), 'new' (new queue entries) and 'crashes' (new distinct crashes).
+    grow=True doubles the slice each time the same harness is chosen again in a row (up to 8x, and
+    never past a quarter of the budget): a harness the scheduler keeps choosing gets the long
+    uninterrupted runs some bugs need, while a switch resets the slice."""
     warm, later = slice_plan(budget, len(sched.h), min_slice)
-    spent, events = 0.0, []
+    spent, events, prev, streak = 0.0, [], None, 0
     while spent < budget - 1:
         x = sched.choose()
-        sec = min(warm if x.slices == 0 else later, budget - spent)
+        streak = streak + 1 if (x is prev and x.slices > 1) else 0
+        prev = x
+        base = warm if x.slices == 0 else later
+        if grow and streak:
+            base = min(base * 2 ** min(streak, 3), max(budget / 4, base))
+        sec = min(base, budget - spent)
         rec = fuzz(x, sec)
         took = max(float(rec.get("seconds", sec)), 0.5 * sec)  # a slice that ends early still costs budget
         sched.update(x, took, int(rec.get("new", 0)), int(rec.get("crashes", 0)))

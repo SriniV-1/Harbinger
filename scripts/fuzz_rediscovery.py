@@ -40,7 +40,7 @@ from harbinger.code.graph import short_name  # noqa: E402
 from harbinger.fuzz.loop import Arm, run_loop  # noqa: E402
 from harbinger.fuzz.adapt import Harness, Scheduler, run_schedule  # noqa: E402
 
-ARMS = ("none", "afl", "afl4", "afl_all", "afl_pick", "afl_loop", "afl_adapt", "afl_rr", "afl_rr_pick", "afl2", "afl_aim", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
+ARMS = ("none", "afl", "afl4", "afl_all", "afl_pick", "afl_loop", "afl_adapt", "afl_adapt_grow", "afl_rr", "afl_rr_pick", "afl2", "afl_aim", "forecast", "hybrid", "oracle", "loop", "loop_static", "loop_random")
 LOOPS = ("loop", "loop_static", "loop_random")
 
 
@@ -381,7 +381,7 @@ def main() -> None:
             loop_sets["loop_random"] = [(n, flat, rc) for n, _, rc in cand]
         jobs = []
         for arm in arms_run:
-            foci = {"none": [None], "afl": [None], "afl2": [None], "afl4": [None], "afl_aim": forecast_foci, "afl_all": [None], "afl_pick": [None], "afl_loop": [None], "afl_adapt": [None], "afl_rr": [None], "afl_rr_pick": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
+            foci = {"none": [None], "afl": [None], "afl2": [None], "afl4": [None], "afl_aim": forecast_foci, "afl_all": [None], "afl_pick": [None], "afl_loop": [None], "afl_adapt": [None], "afl_adapt_grow": [None], "afl_rr": [None], "afl_rr_pick": [None], "forecast": forecast_foci, "hybrid": forecast_foci, "oracle": [oracle],
                     **{k: [n for n, _, _ in v] for k, v in loop_sets.items()}}[arm]
             if not foci:
                 continue
@@ -449,11 +449,11 @@ def main() -> None:
                     "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
 
         afl_bins = (build_afl(r, src, hdir, a.work / "build_afl" / parent[:12], jobs=a.jobs)
-                    if {"afl", "afl2", "afl4", "afl_aim", "afl_all", "afl_pick", "afl_loop", "afl_adapt", "afl_rr", "afl_rr_pick"} & set(arms_run) else {})
+                    if {"afl", "afl2", "afl4", "afl_aim", "afl_all", "afl_pick", "afl_loop", "afl_adapt", "afl_adapt_grow", "afl_rr", "afl_rr_pick"} & set(arms_run) else {})
         by_name = {x.name: x for x in bins}
         t_plan = time.monotonic()
         pick_w = (harness_weights(afl_bins, by_name, seeds, scores[:a.pick_top])
-                  if {"afl_pick", "afl_loop", "afl_adapt", "afl_rr_pick"} & set(arms_run) else {})
+                  if {"afl_pick", "afl_loop", "afl_adapt", "afl_adapt_grow", "afl_rr_pick"} & set(arms_run) else {})
         # the seed passes behind the split are real work a user would wait for; recorded so the
         # report can say how much planning the forecast split costs (not charged to the budget)
         plan_seconds = round(time.monotonic() - t_plan, 1) if pick_w else 0.0
@@ -507,11 +507,11 @@ def main() -> None:
             rd0 = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             names = sorted(h for h in afl_bins if h in by_name)
             hs = [Harness(h, weight=1 / len(names) if arm == "afl_rr" else pick_w.get(h, 1 / len(names))) for h in names]
-            policy = {"afl_adapt": "adapt", "afl_rr": "even", "afl_rr_pick": "forecast"}[arm]
+            policy = {"afl_adapt": "adapt", "afl_adapt_grow": "adapt", "afl_rr": "even", "afl_rr_pick": "forecast"}[arm]
             sched = Scheduler(hs, floor=0.0, seed=t, policy=policy)  # pick_w already holds the even floor
             pool = AflPool({h: (*afl_bins[h], by_name[h]) for h in names}, rd0, seeds, dct, max_alive=a.max_alive)
             try:
-                events = run_schedule(sched, a.seconds, lambda x, sec: pool.run(x.name, sec))
+                events = run_schedule(sched, a.seconds, lambda x, sec: pool.run(x.name, sec), grow=arm == "afl_adapt_grow")
             finally:
                 pool.close()
             timed = sorted(pool.crashes, key=lambda x: x[0])
@@ -596,7 +596,7 @@ def main() -> None:
                 return go_multi(t, arm)
             if arm == "afl_loop":
                 return go_harness_loop(t)
-            if arm in ("afl_adapt", "afl_rr", "afl_rr_pick"):
+            if arm in ("afl_adapt", "afl_adapt_grow", "afl_rr", "afl_rr_pick"):
                 return go_adapt(t, arm)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             segs = focus_budget(foci, prob, a.seconds, a.weighted and arm in ("forecast", "hybrid"))
