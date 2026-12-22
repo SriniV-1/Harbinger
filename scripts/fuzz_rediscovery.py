@@ -27,6 +27,7 @@ import hashlib
 import json
 import zlib
 import subprocess
+import threading
 import sys
 import time
 from pathlib import Path
@@ -212,6 +213,14 @@ def forecast_ranking(preds: pd.DataFrame, project: str, fix_ts: pd.Timestamp, ho
     return [n for n, _ in forecast_scores(preds, project, fix_ts, horizon)]
 
 
+POOL_ARMS = ("afl_adapt", "afl_adapt_grow", "afl_rr", "afl_rr_pick")
+
+
+def pool_trials_at_once(pool_campaigns: int, max_alive: int) -> int:
+    """Concurrent trials of the paused-campaign arms that keep at most `pool_campaigns` alive."""
+    return max(1, pool_campaigns // max(max_alive, 1))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--recipe", required=True, type=Path)
@@ -240,6 +249,9 @@ def main() -> None:
     ap.add_argument("--harness-slice", type=int, default=180, help="afl_loop slice length (seconds)")
     ap.add_argument("--max-alive", type=int, default=3,
                     help="afl_adapt: paused AFL++ campaigns kept in memory per trial (about 1 GB each)")
+    ap.add_argument("--pool-campaigns", type=int, default=6,
+                    help="AFL++ campaigns alive at once per runner over all concurrent pool trials "
+                         "(afl_adapt/afl_rr...): trials run at most pool_campaigns // max_alive at a time")
     ap.add_argument("--pick-top", type=int, default=40, help="forecast functions used to weigh harnesses (afl_pick)")
     ap.add_argument("--prefer-rare", action="store_true",
                     help="rank aim targets by forecast x (1 - share of seeds reaching them)")
@@ -528,7 +540,7 @@ def main() -> None:
                     "bug_reach_end": end_reach(harness, hd / "corpus", oracle, hd / "probe_end") if (hd / "corpus").exists() else None,
                     "bug_harness_share": round(share, 3), "plan_seconds": plan_seconds if arm != "afl_rr" else 0.0,
                     "restarts": pool.restarts,
-                    "loop_trace": json.dumps([[e["t"], e["harness"], e["new"]] for e in events])}
+                    "loop_trace": json.dumps([[e["t"], e["harness"], e["new"], e["fuzz"]] for e in events])}
 
         def go_multi(t, arm):
             # every harness gets AFL++ time in turn, nobody told which one holds the bug:
@@ -588,6 +600,9 @@ def main() -> None:
 
         def go(j):
             arm, t, foci = j
+            if arm in POOL_ARMS:
+                with pool_slots:
+                    return go_adapt(t, arm)
             if arm in LOOPS:
                 return go_loop(t, arm)
             if arm in ("afl", "afl2", "afl4", "afl_aim"):
@@ -596,8 +611,6 @@ def main() -> None:
                 return go_multi(t, arm)
             if arm == "afl_loop":
                 return go_harness_loop(t)
-            if arm in ("afl_adapt", "afl_adapt_grow", "afl_rr", "afl_rr_pick"):
-                return go_adapt(t, arm)
             rd = a.work / "runs" / b.vuln_id / f"{arm}_{t}"
             segs = focus_budget(foci, prob, a.seconds, a.weighted and arm in ("forecast", "hybrid"))
             if arm == "hybrid":
@@ -620,6 +633,10 @@ def main() -> None:
                     "found": found_at is not None, "time_to_find": found_at, "seconds": round(offset, 1),
                     "cov": cov, "other_crash_kinds": len(kinds), "other_crashes": "; ".join(kinds[:5]),
                     "crash_log": crash_log(timed), "bug_reach_end": end_reach(harness, rd / "corpus", oracle, rd / "probe_end")}
+        # trials of the pool arms share the runner's memory: each keeps up to max_alive campaigns
+        # (two sanitizer processes apiece), and four trials at once with max_alive 2 were 8
+        # campaigns on a 7 GB runner (OOM-killed, exit 137)
+        pool_slots = threading.BoundedSemaphore(pool_trials_at_once(a.pool_campaigns, a.max_alive))
         with ThreadPoolExecutor(a.jobs) as ex:
             res = list(ex.map(go, jobs))
         rows += res

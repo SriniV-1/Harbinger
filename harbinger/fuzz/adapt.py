@@ -17,7 +17,11 @@ time it runs again (discovery rates fall as a campaign goes on, so old slices sh
 Each slice: warm-up first (every harness once, in forecast order, so none is starved), then
 Thompson sampling of score_h = r_h x (floor / n + (1 - floor) w_h): with equal progress the time
 follows the forecast split, and it shifts toward harnesses that keep discovering. A new crash
-counts as `crash_bonus` discoveries.
+counts as `crash_bonus` discoveries. T_h counts fuzzing seconds only: a campaign restarted after
+eviction first re-runs its queue (AFL++'s dry run) and finds nothing new meanwhile, and charging
+that to its rate made every restart look like a dry harness (on the rediscovery traces 67-84% of
+restart slices read zero discoveries against 8-18% of slices of campaigns still alive, so the
+posterior mostly learned which campaigns happened to be alive).
 
 The fuzzing itself is a pool of AFL++ processes paused and resumed between slices
 (rig.AflPool), so switching harness costs nothing; restarting a campaign each slice (the first
@@ -73,9 +77,16 @@ class Scheduler:
             return max(self.h, key=lambda x: (target(x) * total - x.seconds, target(x), x.name))
         return max(self.h, key=lambda x: self.rng.gamma(self.a + x.disc, 1.0 / (self.b + x.expo)) * self.share(x))
 
-    def update(self, x: Harness, seconds: float, discoveries: int, crashes: int) -> None:
-        x.disc = x.disc * self.decay + discoveries + self.bonus * crashes
-        x.expo = x.expo * self.decay + seconds
+    def update(self, x: Harness, seconds: float, discoveries: int, crashes: int,
+               exposure: float | None = None) -> None:
+        """exposure: seconds of the slice the harness was actually fuzzing (default: all of it). A
+        restarted AFL++ campaign first re-runs its whole queue, finding nothing new; charging that
+        to its rate made every restart look like a dry harness. A slice with no fuzzing at all
+        teaches nothing, so it leaves the posterior as it was (no decay either)."""
+        exposure = seconds if exposure is None else max(min(exposure, seconds), 0.0)
+        if exposure > 0 or discoveries or crashes:
+            x.disc = x.disc * self.decay + discoveries + self.bonus * crashes
+            x.expo = x.expo * self.decay + exposure
         x.seconds += seconds
         x.slices += 1
         x.crashes += crashes
@@ -93,7 +104,8 @@ def slice_plan(budget: float, n: int, min_slice: float = 30.0) -> tuple[float, f
 def run_schedule(sched: Scheduler, budget: float, fuzz: Callable[[Harness, float], dict],
                  min_slice: float = 30.0, grow: bool = False) -> list[dict]:
     """Spend `budget` seconds. fuzz(h, seconds) runs h for that long and returns a record with
-    'seconds' (actually spent), 'new' (new queue entries) and 'crashes' (new distinct crashes).
+    'seconds' (actually spent), 'new' (new queue entries) and 'crashes' (new distinct crashes), and
+    optionally 'fuzz_seconds' (the part spent fuzzing, e.g. minus a restarted campaign's dry run).
     grow=True doubles the slice each time the same harness is chosen again in a row (up to 8x, and
     never past a quarter of the budget): a harness the scheduler keeps choosing gets the long
     uninterrupted runs some bugs need, while a switch resets the slice."""
@@ -109,8 +121,11 @@ def run_schedule(sched: Scheduler, budget: float, fuzz: Callable[[Harness, float
         sec = min(base, budget - spent)
         rec = fuzz(x, sec)
         took = max(float(rec.get("seconds", sec)), 0.5 * sec)  # a slice that ends early still costs budget
-        sched.update(x, took, int(rec.get("new", 0)), int(rec.get("crashes", 0)))
+        fz = rec.get("fuzz_seconds")
+        sched.update(x, took, int(rec.get("new", 0)), int(rec.get("crashes", 0)),
+                     None if fz is None else float(fz))
         spent += took
         events.append({"t": round(spent, 1), "harness": x.name, "seconds": round(took, 1),
-                       "new": int(rec.get("new", 0)), "crashes": int(rec.get("crashes", 0))})
+                       "new": int(rec.get("new", 0)), "crashes": int(rec.get("crashes", 0)),
+                       "fuzz": round(float(fz if fz is not None else took), 1)})
     return events

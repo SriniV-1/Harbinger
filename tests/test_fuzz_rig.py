@@ -162,3 +162,94 @@ def test_descendants_finds_grandchildren_in_other_sessions():
         os.kill(k, 9)
     p.kill()
     p.wait()
+
+
+def test_afl_found_counts_finds_not_seeds(tmp_path):
+    from harbinger.fuzz.rig import afl_found
+    q = tmp_path / "queue"
+    q.mkdir()
+    for n in ("id:000000,time:0,execs:0,orig:q0", "id:000001,time:0,execs:0,orig:q1",
+              "id:000002,src:000000,time:812,execs:90,op:havoc,rep:2,+cov", "id:000003,src:000001,time:900,execs:99,op:flip1,pos:3"):
+        (q / n).write_text("x")
+    (q / ".state").mkdir()
+    assert afl_found(tmp_path) == 2 and afl_found(tmp_path / "missing") == 0
+
+
+def test_afl_targets_have_bounded_memory():
+    from harbinger.fuzz.rig import AFL_ENV
+    opts = dict(kv.split("=") for kv in AFL_ENV["ASAN_OPTIONS"].split(":"))
+    assert int(opts["quarantine_size_mb"]) <= 64 and int(opts["malloc_limit_mb"]) <= 2048
+    assert opts["allocator_may_return_null"] == "1"  # over the limit malloc fails instead of crashing
+    assert 0 < int(AFL_ENV["AFL_FUZZER_LOOPCOUNT"]) <= 100000  # persistent target re-forked, leaks dropped
+
+
+def _fake_campaign(tmp_path):
+    """A stand-in for afl-fuzz: a parent in its own process group whose children sit in sessions of
+    their own (as AFL++'s fork servers do), one busy on an input, one waiting."""
+    import subprocess
+    import sys
+    import time
+
+    from harbinger.fuzz.rig import AflPool, descendants
+    busy = f"{sys.executable} -c 'while True: pass'"
+    p = subprocess.Popen(["bash", "-c", f"setsid {busy} & setsid sleep 60 & wait"], start_new_session=True)
+    pool = AflPool({"h": (tmp_path / "a", None, tmp_path / "r")}, tmp_path, tmp_path)
+    pool.procs["h"] = p
+    pool.order.append("h")
+    for _ in range(50):
+        kids = descendants(p.pid)
+        if len(kids) >= 2:
+            break
+        time.sleep(0.1)
+    return pool, p, kids
+
+
+def test_pause_stops_a_target_still_running_and_resume_restarts_only_that(tmp_path):
+    import time
+
+    from harbinger.fuzz.rig import proc_state
+    pool, p, kids = _fake_campaign(tmp_path)
+    try:
+        time.sleep(0.3)
+        pool._pause("h", grace=0.2)
+        for _ in range(20):  # a stop signal lands at the next scheduling point
+            states = {k: proc_state(k) for k in kids}
+            if "R" not in states.values():
+                break
+            time.sleep(0.05)
+        assert sorted(states.values()) == ["S", "T"]  # the busy one stopped, the waiting one left alone
+        busy = next(k for k, s in states.items() if s == "T")
+        assert pool.held["h"] == [busy]
+        pool._resume("h")
+        time.sleep(0.2)
+        assert proc_state(busy) in ("R", "S") and pool.held["h"] == []
+    finally:
+        pool._stop("h")
+    time.sleep(0.2)
+    assert all(proc_state(k) in (None, "Z") for k in kids)
+
+
+def test_stop_after_afl_fuzz_died_kills_its_orphaned_servers(tmp_path):
+    import os
+    import signal
+    import time
+
+    from harbinger.fuzz.rig import proc_state
+    pool, p, kids = _fake_campaign(tmp_path)
+    pool._pause("h", grace=0.1)
+    os.kill(p.pid, signal.SIGKILL)  # afl-fuzz gone; its fork servers are re-parented, not killed
+    p.wait()
+    assert all(proc_state(k) not in (None, "Z") for k in kids)
+    pool._stop("h")
+    time.sleep(0.3)
+    assert all(proc_state(k) in (None, "Z") for k in kids)
+
+
+def test_pool_trials_share_one_runner_budget():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("fuzz_rediscovery", Path(__file__).parents[1] / "scripts" / "fuzz_rediscovery.py")
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    # 6 campaigns per runner: max_alive 2 -> 3 trials at a time (was 4 x 2 = 8 on a 7 GB runner)
+    assert m.pool_trials_at_once(6, 2) == 3 and m.pool_trials_at_once(6, 3) == 2
+    assert m.pool_trials_at_once(1, 3) == 1

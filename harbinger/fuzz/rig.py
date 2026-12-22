@@ -438,9 +438,19 @@ def summarize(records: list[dict]) -> dict[str, list[str]]:
 # magic values and checksums ("input-to-state" mutation). Crashes are replayed on the libFuzzer
 # build, so both engines' crashes are parsed and matched the same way.
 
+# Memory: AFL++ runs targets with -m none, and its libFuzzer driver keeps one persistent process
+# for INT_MAX inputs, so each target (and each CmpLog server) used to grow for the whole campaign:
+# ASan's 256 MB default quarantine fills within seconds, leaks are never checked (detect_leaks=0)
+# and nothing bounded a single huge allocation. With two of these per campaign and several paused
+# campaigns per trial times several trials per runner, a 7 GB CI runner ran out (exit 137). Now the
+# persistent process is re-forked every AFL_FUZZER_LOOPCOUNT inputs (dropping leaked memory), the
+# quarantine is 64 MB, and an allocation over 2 GB returns NULL, as libFuzzer's -rss_limit_mb=2048
+# (with its matching malloc limit) bounds the libFuzzer runs.
 AFL_ENV = {"AFL_SKIP_CPUFREQ": "1", "AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES": "1", "AFL_NO_UI": "1",
            "AFL_QUIET": "1", "AFL_NO_AFFINITY": "1", "AFL_SYNC_TIME": "1",  # sync every minute (default 30)
-           "ASAN_OPTIONS": "abort_on_error=1:symbolize=0:detect_leaks=0:allocator_may_return_null=1",
+           "AFL_FUZZER_LOOPCOUNT": "10000",
+           "ASAN_OPTIONS": "abort_on_error=1:symbolize=0:detect_leaks=0:allocator_may_return_null=1:"
+                           "quarantine_size_mb=64:malloc_limit_mb=2048",
            "UBSAN_OPTIONS": "halt_on_error=1:abort_on_error=1:silence_unsigned_overflow=1"}
 
 
@@ -497,6 +507,26 @@ def afl_stat(inst: Path, key: str) -> int | None:
         return None
     m = re.search(rf"^{key}\s*:\s*(\d+)", st.read_text(), re.M)
     return int(m.group(1)) if m else None
+
+
+def afl_found(inst: Path) -> int:
+    """Queue entries an AFL++ session found by fuzzing so far (its seeds, named orig:, excluded).
+    Read from the queue directory, which AFL++ writes the moment it keeps an input; corpus_found
+    in fuzzer_stats is rewritten only once a minute, so a slice under a minute read 0 and a longer
+    one read a count up to a minute old (every 32 s warm-up slice on Little-CMS read 0, and a
+    restarted campaign's first slice usually did)."""
+    q = inst / "queue"
+    if not q.exists():
+        return 0
+    return sum(1 for f in q.iterdir() if f.name.startswith("id:") and ",orig:" not in f.name)
+
+
+def proc_state(pid: int) -> str | None:
+    """One-letter state of a process (R running, S sleeping, T stopped, ...), None if gone."""
+    try:
+        return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0]
+    except (OSError, IndexError):
+        return None
 
 
 def afl_crash_time(name: str) -> float | None:
@@ -589,8 +619,11 @@ def descendants(pid: int) -> list[int]:
 
 class AflPool:
     """One AFL++ campaign per harness, all kept alive and time-sliced: a slice resumes one campaign
-    (SIGCONT to its process group: afl-fuzz, fork server, CmpLog server) and pauses it again
-    (SIGSTOP) when the slice ends. Switching harness costs nothing and every campaign keeps its own
+    (SIGCONT) and pauses it again (SIGSTOP) when the slice ends. afl-fuzz runs in a process group of
+    its own, but it moves its fork servers (target and CmpLog) into sessions of their own, so a
+    pause also stops any target process still running an input: with afl-fuzz stopped nothing
+    enforces the timeout, and a slow or runaway input kept running (and allocating) for as long as
+    the campaign stayed paused. Switching harness costs nothing and every campaign keeps its own
     queue, calibration and scheduling state. Seconds are wall-clock seconds of the slice."""
 
     def __init__(self, bins: dict[str, tuple[Path, Path | None, Path]], run_dir: Path, seeds: Path,
@@ -606,8 +639,10 @@ class AflPool:
         self.order: list[str] = []  # alive campaigns, least recently run first
         self.restarts = 0
         self.seen: dict[str, set[str]] = {h: set() for h in bins}
-        self.last_queue: dict[str, int] = {h: 0 for h in bins}
         self.last_found: dict[str, int] = {h: 0 for h in bins}
+        self.ready: dict[str, bool] = {h: False for h in bins}  # session past its dry run (fuzzer_stats written)
+        self.held: dict[str, list[int]] = {h: [] for h in bins}  # target processes this pool stopped
+        self.kids: dict[str, list[tuple[int, str]]] = {h: [] for h in bins}  # last seen descendants (pid, start time)
         self.elapsed = 0.0  # fuzzing seconds over all slices so far (the campaign clock)
         self.crashes: list[tuple[float, Crash]] = []
         self.kinds: set[tuple] = set()  # crash signatures seen in any harness
@@ -632,7 +667,8 @@ class AflPool:
             start.mkdir(exist_ok=True)
             for i, f in enumerate(sorted(x for x in q.iterdir() if x.is_file()) if q.exists() else []):
                 shutil.copy(f, start / f"q{i}")
-            self.last_queue[h] = self.last_found[h] = 0  # a new session counts from zero; its seeds are old finds
+            self.last_found[h] = 0  # a new session counts from zero; its seeds are old finds
+        self.ready[h], self.held[h] = False, []
         # -V far beyond any budget: the pool, not AFL++, decides when a campaign stops
         cmd = afl_command(ab.resolve(), cb.resolve() if cb else None, start.resolve(), self._out(h).resolve(),
                           10 ** 7, self.dict.resolve() if self.dict else None)
@@ -651,7 +687,13 @@ class AflPool:
             self.order.remove(h)
         if p is None:
             return
+        if p.poll() is not None:  # afl-fuzz already gone: its fork servers were re-parented, kill them by record
+            self._kill_recorded(h)
+            return
         kids = descendants(p.pid)
+        for pid in self.held[h]:
+            self._kill(pid, signal.SIGCONT)
+        self.held[h] = []
         # resume, then ask afl-fuzz to stop: on SIGINT it removes its shared-memory coverage maps;
         # killed outright it leaves them behind (System V segments outlive the process), which
         # leaked ~25 MB per stopped campaign, ~5 GB in one 4-trial run, until CI runners died
@@ -663,14 +705,63 @@ class AflPool:
             except subprocess.TimeoutExpired:
                 self._signal_proc(p, signal.SIGKILL)
         for pid in kids:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
+            self._kill(pid, signal.SIGKILL)
+        self._kill_recorded(h)
         try:
             p.wait(timeout=30)
         except subprocess.TimeoutExpired:
             pass
+
+    @staticmethod
+    def _kill(pid: int, sig: int) -> None:
+        try:
+            os.kill(pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+    @staticmethod
+    def _start_time(pid: int) -> str | None:
+        try:
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[19]
+        except (OSError, IndexError):
+            return None
+
+    def _kill_recorded(self, h: str) -> None:
+        """SIGKILL the descendants recorded at the last pause, if they are still the same processes
+        (same start time: a pid can be reused)."""
+        import signal
+        for pid, started in self.kids.get(h, []):
+            if self._start_time(pid) == started:
+                self._kill(pid, signal.SIGKILL)
+        self.kids[h], self.held[h] = [], []
+
+    def _pause(self, h: str, grace: float = 0.3) -> None:
+        """Stop afl-fuzz, give the input in flight `grace` seconds to finish, then stop any of its
+        descendants still running (a target on a slow input). Processes already stopped or asleep are
+        left alone: a persistent-mode target stops itself between inputs and is woken by its fork
+        server, so waking it from here would run an input twice."""
+        import signal
+        p = self.procs.get(h)
+        if p is None:
+            return
+        self._signal_proc(p, signal.SIGSTOP)
+        kids = descendants(p.pid)
+        self.kids[h] = [(k, st) for k in kids if (st := self._start_time(k)) is not None]
+        end = time.time() + grace
+        busy = [k for k in kids if proc_state(k) in ("R", "D")]
+        while busy and time.time() < end:
+            time.sleep(0.05)
+            busy = [k for k in busy if proc_state(k) in ("R", "D")]
+        for k in busy:
+            self._kill(k, signal.SIGSTOP)
+        self.held[h] = busy
+
+    def _resume(self, h: str) -> None:
+        import signal
+        for pid in self.held[h]:
+            self._kill(pid, signal.SIGCONT)
+        self.held[h] = []
+        self._signal(h, signal.SIGCONT)
 
     @staticmethod
     def _signal_proc(p: subprocess.Popen, sig: int) -> None:
@@ -690,39 +781,46 @@ class AflPool:
         return sum(1 for f in q.iterdir() if f.name.startswith("id:")) if q.exists() else 0
 
     def run(self, h: str, seconds: float) -> dict:
-        """Fuzz harness h for `seconds`, then pause it. Returns seconds spent, new queue entries
-        (discoveries), and the new crashes, replayed on the libFuzzer build and dated on the campaign
-        clock by their file time."""
-        import signal
+        """Fuzz harness h for `seconds`, then pause it. Returns seconds spent, fuzz_seconds (the part
+        after a new session's dry run, when it re-runs its starting queue and finds nothing new), new
+        queue entries (discoveries, counted live from the queue), and the new crashes, replayed on the
+        libFuzzer build and dated on the campaign clock by their file time."""
         if h not in self.procs or self.procs[h].poll() is not None:
-            self.procs.pop(h, None)
+            if h in self.procs:  # died on its own: clean up what it left behind
+                self._stop(h)
             while len(self.order) >= self.max_alive:
                 self._stop(self.order[0])
             t0 = time.time()
             self.procs[h] = self._start(h)
         else:
             t0 = time.time()
-            self._signal(h, signal.SIGCONT)
+            self._resume(h)
         if h in self.order:
             self.order.remove(h)
         self.order.append(h)
         end = t0 + seconds
+        ready_at = t0 if self.ready[h] else None
         while time.time() < end and self.procs[h].poll() is None:
-            time.sleep(min(1.0, max(end - time.time(), 0)))
-        self._signal(h, signal.SIGSTOP)
-        took = time.time() - t0
+            if ready_at is None and (self._inst(h) / "fuzzer_stats").exists():
+                ready_at, self.ready[h] = time.time(), True  # AFL++ writes its stats once the dry run is done
+            time.sleep(min(1.0 if ready_at is not None else 0.25, max(end - time.time(), 0)))
+        stop = time.time()
+        if ready_at is None and (self._inst(h) / "fuzzer_stats").exists():
+            ready_at, self.ready[h] = stop, True
+        self._pause(h)
+        took = stop - t0
+        fuzz = max(stop - ready_at, 0.0) if ready_at is not None else 0.0
         q = self.queue_size(h)
-        found = afl_stat(self._inst(h), "corpus_found")  # inputs found by fuzzing, seeds excluded
-        if found is None:  # stats not written yet: fall back on queue growth after the first slice
-            found = self.last_found[h] + (max(q - self.last_queue[h], 0) if self.last_queue[h] else 0)
+        found = afl_found(self._inst(h))
         new = max(found - self.last_found[h], 0)
-        self.last_found[h], self.last_queue[h] = found, q
-        found = self._new_crashes(h, t0)
+        self.last_found[h] = found
+        crashes = self._new_crashes(h, t0)
         self.elapsed += took
-        sigs = {(c.kind, tuple(c.frames[:3])) for _, c in found} - self.kinds
+        sigs = {(c.kind, tuple(c.frames[:3])) for _, c in crashes} - self.kinds
         self.kinds |= sigs
         # crashes = new distinct crash kinds (AFL++ saves many files for one bug)
-        return {"seconds": round(took, 1), "new": new, "crashes": len(sigs), "queue": q}
+        return {"seconds": round(took, 1), "fuzz_seconds": round(fuzz, 1), "new": new, "crashes": len(sigs),
+                "queue": q}
 
     def _new_crashes(self, h: str, t0: float) -> list[tuple[float, Crash]]:
         cdir = self._inst(h) / "crashes"
