@@ -27,7 +27,7 @@ from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top  # noqa: E402
 from harbinger.labels.root_cause import crash_index, frame_function  # noqa: E402
 from harbinger.pipeline import dataset_dir, evaluated, load_config, load_fix_table, load_project, repo_slug  # noqa: E402
-from scripts.run_function_backtest import BASELINES, add_propagated, walk_forward  # noqa: E402
+from scripts.run_function_backtest import BASELINES, _lgbm, add_propagated, walk_forward  # noqa: E402
 
 MAX_MATCHES = 5
 TOP_FRAMES = 3
@@ -65,6 +65,20 @@ def crash_labels(d: pd.DataFrame, events: pd.DataFrame, horizon: int) -> np.ndar
         ok = {n for n in names if 0 < counts.get(n, 0) <= MAX_MATCHES}
         out[idx] = s.isin(ok).to_numpy().astype(int)
     return out
+
+
+def fit_crash_model(train: pd.DataFrame, features: list[str], n_seeds: int = 5, neg_frac: float = 0.1):
+    """The backtest's crash-site model for forecasting forward: mean of n_seeds classifiers, each on
+    all positives plus its own neg_frac sample of negatives (weighted back up), as walk_forward does.
+    Returns a function rows -> probability."""
+    lab = train["label"].to_numpy()
+    models = []
+    for k in range(n_seeds):
+        rng = np.random.default_rng(0 if k == 0 else 1000 + k)
+        tr = train[(lab == 1) | (rng.random(len(train)) < neg_frac)]
+        models.append(_lgbm(k).fit(tr[features], tr["label"],
+                                   sample_weight=np.where(tr["label"] == 1, 1.0, 1.0 / neg_frac)))
+    return lambda rows: np.mean([m.predict_proba(rows[features])[:, 1] for m in models], axis=0)
 
 
 def main():

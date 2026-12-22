@@ -41,3 +41,17 @@ def test_no_events():
     f = crash_history_features(ROWS, _ev([]))
     assert (f["crash_hist"] == 0).all() and (f["crash_days_since"] == NEVER).all()
     assert f.dtypes.map(lambda t: t == np.float32).all()
+
+
+def test_fit_crash_model_averages_seeds_and_ranks_signal():
+    import numpy as np
+    import pandas as pd
+    from scripts.run_crash_backtest import fit_crash_model
+    rng = np.random.default_rng(0)
+    x = rng.random(4000)
+    train = pd.DataFrame({"f": x, "g": rng.random(4000), "label": (rng.random(4000) < x ** 8).astype(int)})
+    one, five = fit_crash_model(train, ["f", "g"], n_seeds=1), fit_crash_model(train, ["f", "g"], n_seeds=5)
+    rows = pd.DataFrame({"f": [0.05, 0.95], "g": [0.5, 0.5]})
+    p1, p5 = one(rows), five(rows)
+    assert p5[1] > p5[0] and p1[1] > p1[0]
+    assert not np.allclose(p1, p5)  # the ensemble is not the single model

@@ -10,7 +10,6 @@ import pickle
 import sys
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -18,8 +17,9 @@ from harbinger.code.propagate import PROPAGATED_COLUMNS  # noqa: E402
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.labels.root_cause import crash_index  # noqa: E402
 from harbinger.pipeline import load_config, load_fix_table, repo_slug, dataset_dir  # noqa: E402
-from scripts.run_crash_backtest import crash_events, crash_labels  # noqa: E402
-from scripts.run_function_backtest import _lgbm, add_propagated  # noqa: E402
+from harbinger.forecast.crash_history import CRASH_HISTORY_COLUMNS, crash_history_features  # noqa: E402
+from scripts.run_crash_backtest import crash_events, crash_labels, fit_crash_model  # noqa: E402
+from scripts.run_function_backtest import add_propagated  # noqa: E402
 
 PER_PROJECT = 10
 
@@ -34,18 +34,17 @@ def main():
     for url in cfg["projects"]:
         d = pickle.loads((dataset_dir(cache, "fdata") / (repo_slug(url) + ".pkl")).read_bytes())
         if len(d):
-            d["label"] = crash_labels(d, crash_events(url, fix_table, crashes, cache), horizon)
+            ev = crash_events(url, fix_table, crashes, cache)
+            d["label"] = crash_labels(d, ev, horizon)
+            d = pd.concat([d, crash_history_features(d, ev)], axis=1)
             frames.append(d)
     data = pd.concat(add_propagated(frames, cache), ignore_index=True)
-    features = list(FUNCTION_FEATURES) + PROPAGATED_COLUMNS
+    features = list(FUNCTION_FEATURES) + PROPAGATED_COLUMNS + CRASH_HISTORY_COLUMNS
     last = data["cutoff"].max()
     train = data[data["cutoff"] + pd.Timedelta(days=horizon) <= last]
-    rng = np.random.default_rng(0)
-    keep = (train["label"] == 1) | (rng.random(len(train)) < 0.1)
-    tr = train[keep]
-    clf = _lgbm(0).fit(tr[features], tr["label"], sample_weight=np.where(tr["label"] == 1, 1.0, 10.0))
+    model = fit_crash_model(train, features)
     now = data[data["cutoff"] == last].copy()
-    now["p_crash"] = clf.predict_proba(now[features])[:, 1]
+    now["p_crash"] = model(now)
     top = (now.sort_values("p_crash", ascending=False).groupby("project").head(PER_PROJECT)
               [["project", "path", "name", "loc", "fuzz_reachable", "fuzz_dist", "p_crash"]])
     out = Path("results/fuzz")

@@ -11,7 +11,6 @@ import sys
 import time
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -23,8 +22,9 @@ from harbinger.data.git_history import clone_or_update  # noqa: E402
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.labels.root_cause import crash_index  # noqa: E402
 from harbinger.pipeline import load_config, load_fix_table, repo_slug, dataset_dir  # noqa: E402
-from scripts.run_crash_backtest import crash_events, crash_labels  # noqa: E402
-from scripts.run_function_backtest import _lgbm, add_propagated, project_dataset  # noqa: E402
+from harbinger.forecast.crash_history import CRASH_HISTORY_COLUMNS, crash_history_features  # noqa: E402
+from scripts.run_crash_backtest import crash_events, crash_labels, fit_crash_model  # noqa: E402
+from scripts.run_function_backtest import add_propagated, project_dataset  # noqa: E402
 
 PER_PROJECT = 10
 
@@ -43,8 +43,10 @@ def main():
     for url in cfg["projects"]:
         name = repo_slug(url)
         d = pickle.loads((dataset_dir(cache, "fdata") / f"{name}.pkl").read_bytes())
+        ev = crash_events(url, fix_table, crashes, cache)
         if len(d):
-            d["label"] = crash_labels(d, crash_events(url, fix_table, crashes, cache), horizon)
+            d["label"] = crash_labels(d, ev, horizon)
+            d = pd.concat([d, crash_history_features(d, ev)], axis=1)
             hist.append(d)
         slot = cache / "flive" / f"{name}_{today.date()}.pkl"
         if slot.exists():
@@ -61,15 +63,14 @@ def main():
             g.write_bytes(pickle.dumps(allg, protocol=pickle.HIGHEST_PROTOCOL))
             print(f"{url}: {len(n):,} functions today ({time.time()-t0:.0f}s)", flush=True)
         if len(n):
-            live.append(n.assign(label=0))
-    features = list(FUNCTION_FEATURES) + PROPAGATED_COLUMNS
+            n = n.assign(label=0)
+            live.append(pd.concat([n, crash_history_features(n, ev)], axis=1))
+    features = list(FUNCTION_FEATURES) + PROPAGATED_COLUMNS + CRASH_HISTORY_COLUMNS
     data = pd.concat(add_propagated(hist, cache), ignore_index=True)
     train = data[data["cutoff"] + pd.Timedelta(days=horizon) <= today]
-    rng = np.random.default_rng(0)
-    tr = train[(train["label"] == 1) | (rng.random(len(train)) < 0.1)]
-    clf = _lgbm(0).fit(tr[features], tr["label"], sample_weight=np.where(tr["label"] == 1, 1.0, 10.0))
+    model = fit_crash_model(train, features)
     now = pd.concat(add_propagated(live, cache), ignore_index=True)
-    now["p_crash"] = clf.predict_proba(now[features])[:, 1]
+    now["p_crash"] = model(now)
     top = (now.sort_values("p_crash", ascending=False).groupby("project").head(PER_PROJECT)
               [["project", "path", "name", "loc", "fuzz_reachable", "fuzz_dist", "p_crash"]])
     out = Path("results/fuzz")
