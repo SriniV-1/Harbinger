@@ -22,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from harbinger.code.graph import short_name  # noqa: E402
 from harbinger.code.propagate import PROPAGATED_COLUMNS  # noqa: E402
 from harbinger.data.osv import normalize_repo  # noqa: E402
+from harbinger.forecast.crash_history import CRASH_HISTORY_COLUMNS, crash_history_features  # noqa: E402
 from harbinger.forecast.function_features import FUNCTION_FEATURES  # noqa: E402
 from harbinger.forecast.metrics import bootstrap_recall_diff, recall_at_effort, recall_at_top  # noqa: E402
 from harbinger.labels.root_cause import crash_index, frame_function  # noqa: E402
@@ -33,7 +34,8 @@ TOP_FRAMES = 3
 
 
 def crash_events(url, fix_table, crashes, cache) -> pd.DataFrame:
-    """(fix_ts, frame) for every OSS-Fuzz vulnerability of the project with a crash state."""
+    """(fix_ts, frame, vuln_id, known_ts) for every OSS-Fuzz vulnerability of the project with a crash
+    state; known_ts is when the fix was both committed and published in OSV."""
     p = load_project(url, fix_table, cache)
     ts = p.fixes.groupby("sha")["fix_ts"].min()
     fx = fix_table[(fix_table["repo"] == normalize_repo(url)) & fix_table["vuln_id"].isin(crashes)]
@@ -41,9 +43,11 @@ def crash_events(url, fix_table, crashes, cache) -> pd.DataFrame:
     for r in fx.itertuples():
         if r.commit not in ts.index:
             continue
+        # no publication date: never treated as known (crash-history features skip it)
+        known = pd.Timestamp.max.tz_localize("UTC") if pd.isna(r.published) else max(ts[r.commit], r.published)
         for f in crashes[r.vuln_id].frames[:TOP_FRAMES]:
-            rows.append((ts[r.commit], frame_function(f), r.vuln_id))
-    return pd.DataFrame(rows, columns=["fix_ts", "frame", "vuln_id"])
+            rows.append((ts[r.commit], frame_function(f), r.vuln_id, known))
+    return pd.DataFrame(rows, columns=["fix_ts", "frame", "vuln_id", "known_ts"])
 
 
 def crash_labels(d: pd.DataFrame, events: pd.DataFrame, horizon: int) -> np.ndarray:
@@ -76,6 +80,15 @@ def main():
                     help="only forecast quarters from this date (training still uses every earlier quarter); "
                          "with --append-to, add them to an existing predictions file and skip the metrics")
     ap.add_argument("--append-to", default=None, help="predictions pickle whose rows before --forecast-from are kept")
+    ap.add_argument("--ranker", action="store_true",
+                    help="also fit a LambdaRank crash model per (project, quarter): column p_crash_rank, "
+                         "a ranking score for top-k targeting (not a probability)")
+    ap.add_argument("--seeds", type=int, default=5,
+                    help="crash model = mean of this many classifiers on independent negative samples "
+                         "(1 = the single model used before Dec 2026)")
+    ap.add_argument("--no-crash-history", action="store_true",
+                    help="leave out the crash-history features (past crash frames by name) for the crash model, "
+                         "as before Dec 2026; the patch model never uses them")
     args = ap.parse_args()
     cfg = load_config(args.config)
     cache = Path(args.cache)
@@ -89,7 +102,10 @@ def main():
         if not len(d):
             continue
         d["patch_label"] = d["label"]
-        d["crash_label"] = crash_labels(d, crash_events(url, fix_table, crashes, cache), horizon)
+        ev = crash_events(url, fix_table, crashes, cache)
+        d["crash_label"] = crash_labels(d, ev, horizon)
+        if not args.no_crash_history:
+            d = pd.concat([d, crash_history_features(d, ev)], axis=1)
         frames.append(d)
     frames = add_propagated(frames, cache)
     data = pd.concat(frames, ignore_index=True)
@@ -97,14 +113,16 @@ def main():
     print(f"{len(data):,} rows; crash positives {int(data['crash_label'].sum())}, "
           f"patch positives {int(data['patch_label'].sum())}, both {int((data.crash_label & data.patch_label).sum())}",
           flush=True)
-    feats_keep = features + ["path", "name", "project", "cutoff"]
+    crash_features = features + ([] if args.no_crash_history else CRASH_HISTORY_COLUMNS)
+    feats_keep = crash_features + ["path", "name", "project", "cutoff"]
     test_from = pd.Timestamp(args.forecast_from, tz="UTC") if args.forecast_from else None
     patch = walk_forward(data[feats_keep].assign(label=data["patch_label"]), horizon, features=features,
                          test_from=test_from)
     crash = walk_forward(data[feats_keep].assign(label=data["crash_label"], explain_also=data["patch_label"]),
-                         horizon, features=features,
-                         explain_top=args.explain_top, test_from=test_from)
-    p = crash.rename(columns={"p_model": "p_crash_model"})
+                         horizon, features=crash_features,
+                         explain_top=args.explain_top, test_from=test_from, ranker=args.ranker,
+                         n_seeds=args.seeds)
+    p = crash.rename(columns={"p_model": "p_crash_model", "p_rank": "p_crash_rank"})
     assert (p["path"].to_numpy() == patch["path"].to_numpy()).all()
     p["p_patch_model"] = patch["p_model"].to_numpy()
     p["p_line_crash"] = p["p_crash_model"] / np.maximum(p["loc"], 1)
@@ -112,6 +130,7 @@ def main():
     if args.save_preds:
         keep = ["project", "cutoff", "path", "name", "loc", "label", "p_crash_model", "p_patch_model", "p_histsize",
                 "p_fnhist", "p_size"]
+        keep += ["p_crash_rank"] if args.ranker else []
         out = p[keep].copy()
         out["patch_label"] = patch["label"].to_numpy()
         if "why" in p:
@@ -128,13 +147,17 @@ def main():
              "p_fnhist": "Baseline: function fix history", "p_size": "Baseline: function size (LOC)",
              "p_histsize": "Baseline: fix history, then size",
              "p_line_crash": "Crash model per line", "p_line_patch": "Patch model per line"}
+    if args.ranker:
+        names["p_crash_rank"] = "Crash ranker (LambdaRank per project-quarter)"
     table = pd.DataFrame({names[c]: {"top 1%": recall_at_top(p, c, 0.01), "top 5%": recall_at_top(p, c, 0.05),
                                      "20% of lines": recall_at_effort(p, c, 0.20)}
                           for c in names}).T
     ci = []
-    for a, b, f, eff in [("p_crash_model", "p_patch_model", 0.01, None), ("p_crash_model", "p_patch_model", 0.05, None),
-                         ("p_crash_model", "p_histsize", 0.05, None),
-                         ("p_line_crash", "p_line_patch", 0.20, "loc")]:
+    pairs = [("p_crash_model", "p_patch_model", 0.01, None), ("p_crash_model", "p_patch_model", 0.05, None),
+             ("p_crash_model", "p_histsize", 0.05, None), ("p_line_crash", "p_line_patch", 0.20, "loc")]
+    if args.ranker:
+        pairs += [("p_crash_rank", "p_crash_model", 0.01, None), ("p_crash_rank", "p_crash_model", 0.05, None)]
+    for a, b, f, eff in pairs:
         r = bootstrap_recall_diff(p, a, b, f, effort_col=eff)
         ci.append({"model": names[a], "vs": names[b], "budget": f"{f:.0%}{' of lines' if eff else ''}",
                    "diff": r["diff"], "95% CI": f"[{r['ci_low']:+.3f}, {r['ci_high']:+.3f}]"})

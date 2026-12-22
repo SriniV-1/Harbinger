@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from lightgbm import LGBMClassifier
+from lightgbm import LGBMClassifier, LGBMRanker
 from sklearn.linear_model import LogisticRegression
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -123,6 +123,13 @@ def _lgbm(seed):
                           random_state=seed, verbose=-1)
 
 
+def _lgbm_ranker(seed):
+    """LambdaRank twin of _lgbm: same trees, ranking loss within each (project, cutoff) group."""
+    return LGBMRanker(n_estimators=400, learning_rate=0.03, num_leaves=31, min_child_samples=100,
+                      subsample=0.8, subsample_freq=1, colsample_bytree=0.7, reg_lambda=1.0,
+                      lambdarank_truncation_level=200, label_gain=[0, 1], random_state=seed, verbose=-1)
+
+
 def add_propagated(frames: list[pd.DataFrame], cache: Path) -> list[pd.DataFrame]:
     """Attach neighbor features to each project's rows using its saved call graphs."""
     out = []
@@ -158,7 +165,8 @@ def explain_rows(clf, test: pd.DataFrame, features: list[str], top: int, keep: i
 
 def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_train=4, seed=0,
                  features: list[str] | None = None, loc_powers: tuple[float, ...] = (),
-                 tier_model: bool = False, explain_top: int = 0, test_from=None):
+                 tier_model: bool = False, explain_top: int = 0, test_from=None, ranker: bool = False,
+                 n_seeds: int = 1):
     """Walk-forward LightGBM. For each power a in `loc_powers`, also fit a model
     whose training rows are weighted by loc**-a (normalized to the same total
     weight), giving column p_model_lw{a}: an effort-aware model that cares more
@@ -170,7 +178,15 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
 
     With `explain_top` > 0, column `why` holds, for each project's top `explain_top` functions
     and every positive, the LightGBM feature contributions (log-odds, TreeSHAP) as a list of
-    (feature, value, contribution) sorted by |contribution|; None elsewhere."""
+    (feature, value, contribution) sorted by |contribution|; None elsewhere.
+
+    With `ranker`, also fit a LambdaRank model on the same training rows, grouped by
+    (project, cutoff): column p_rank, a within-forecast ranking score (not a probability,
+    so not for per-line ranking or calibration).
+
+    With `n_seeds` > 1, p_model is the mean of n_seeds classifiers, the first on the usual
+    training sample and each other one on its own fresh negative sample (generator seed
+    1000 + k) with tree seed seed + k. Explanations use the first model."""
     features = features or FUNCTION_FEATURES
     cutoffs = sorted(data["cutoff"].unique())
     rng = np.random.default_rng(seed)
@@ -196,6 +212,20 @@ def walk_forward(data: pd.DataFrame, horizon: int, neg_frac: float = 0.1, min_tr
         test["p_histsize"] = test["p_fnhist"] + 1e-9 * np.log1p(test["loc"].to_numpy(float))
         clf = _lgbm(seed).fit(tr[features], tr["label"], sample_weight=w)
         test["p_model"] = clf.predict_proba(test[features])[:, 1]
+        for k in range(1, n_seeds):
+            kr = np.random.default_rng(1000 + k)
+            kk = np.zeros(len(data), dtype=bool)
+            kk[in_tr] = (lab[in_tr] == 1) | (kr.random(int(in_tr.sum())) < neg_frac)
+            ktr = data[kk]
+            km = _lgbm(seed + k).fit(ktr[features], ktr["label"],
+                                     sample_weight=np.where(ktr["label"] == 1, 1.0, 1.0 / neg_frac))
+            test["p_model"] += km.predict_proba(test[features])[:, 1]
+        test["p_model"] /= n_seeds
+        if ranker:
+            rtr = tr.sort_values(["project", "cutoff"], kind="stable")
+            groups = rtr.groupby(["project", "cutoff"], sort=False).size().to_numpy()
+            rk = _lgbm_ranker(seed).fit(rtr[features], rtr["label"], group=groups)
+            test["p_rank"] = rk.predict(test[features])
         if explain_top:
             test["why"] = explain_rows(clf, test, features, explain_top)
         if tier_model:
