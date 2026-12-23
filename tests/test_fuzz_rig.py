@@ -180,7 +180,19 @@ def test_afl_targets_have_bounded_memory():
     opts = dict(kv.split("=") for kv in AFL_ENV["ASAN_OPTIONS"].split(":"))
     assert int(opts["quarantine_size_mb"]) <= 64 and int(opts["malloc_limit_mb"]) <= 2048
     assert opts["allocator_may_return_null"] == "1"  # over the limit malloc fails instead of crashing
-    assert 0 < int(AFL_ENV["AFL_FUZZER_LOOPCOUNT"]) <= 100000  # persistent target re-forked, leaks dropped
+
+
+def test_afl_targets_are_never_reforked():
+    """With "-t N+" AFL++ 4.09c times out after the slowest seed's exec_us read as milliseconds (11-88
+    ms on nDPI fuzz_process_packet); a re-forked persistent child redoes the harness's one-time
+    set-up inside that budget, times out, and so does every child after it (every execution a
+    timeout from the first re-fork on). The pool and run_afl both run with AFL_ENV."""
+    from pathlib import Path
+    from harbinger.fuzz.rig import AFL_ENV, afl_command
+    cmd = afl_command(Path("/t/afl"), Path("/t/cmplog"), Path("/s"), Path("/o"), 60)
+    auto_timeout = cmd[cmd.index("-t") + 1].endswith("+")
+    assert not (auto_timeout and "AFL_FUZZER_LOOPCOUNT" in AFL_ENV)
+    assert "AFL_FUZZER_LOOPCOUNT" not in AFL_ENV  # INT_MAX inputs per process, as AFL++'s driver defaults
 
 
 def _fake_campaign(tmp_path):

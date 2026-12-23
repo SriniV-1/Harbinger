@@ -443,12 +443,23 @@ def summarize(records: list[dict]) -> dict[str, list[str]]:
 # ASan's 256 MB default quarantine fills within seconds, leaks are never checked (detect_leaks=0)
 # and nothing bounded a single huge allocation. With two of these per campaign and several paused
 # campaigns per trial times several trials per runner, a 7 GB CI runner ran out (exit 137). Now the
-# persistent process is re-forked every AFL_FUZZER_LOOPCOUNT inputs (dropping leaked memory), the
-# quarantine is 64 MB, and an allocation over 2 GB returns NULL, as libFuzzer's -rss_limit_mb=2048
-# (with its matching malloc limit) bounds the libFuzzer runs.
+# quarantine is 64 MB and an allocation over 2 GB returns NULL, as libFuzzer's -rss_limit_mb=2048
+# (with its matching malloc limit) bounds the libFuzzer runs; pool trials also share a cap on live
+# campaigns per runner (--pool-campaigns).
+#
+# No AFL_FUZZER_LOOPCOUNT: the persistent process must not be re-forked. AFL++ 4.09c reads
+# "-t 10000+" as "time out after the slowest seed's exec_us, taken as milliseconds", so a fast
+# harness runs with a timeout of 11-88 ms (nDPI fuzz_process_packet). The driver forks before the
+# harness's lazy one-time set-up (nDPI's detection module: about as long as that timeout), so with
+# a loop count every re-forked child timed out in its set-up, was killed, and the next one did the
+# same: from the first re-fork on, every execution was a timeout (about 60 a second instead of
+# 8000; fuzz_process_packet found 36-290 queue entries per 225 s slice instead of ~1700). Even
+# without that, re-forking every 10000 inputs halved fuzz_ndpi_reader's executions per second
+# (1400-1900 vs 3300-4000), whose harness keeps global state. OSV-2022-376 and the other
+# fuzz_ndpi_reader re-finds went from 3-4/4 to 0/4 per pool arm with it: the bug is in a dissector
+# fuzz_process_packet reaches too, and locally that harness made the re-finds once it ran again.
 AFL_ENV = {"AFL_SKIP_CPUFREQ": "1", "AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES": "1", "AFL_NO_UI": "1",
            "AFL_QUIET": "1", "AFL_NO_AFFINITY": "1", "AFL_SYNC_TIME": "1",  # sync every minute (default 30)
-           "AFL_FUZZER_LOOPCOUNT": "10000",
            "ASAN_OPTIONS": "abort_on_error=1:symbolize=0:detect_leaks=0:allocator_may_return_null=1:"
                            "quarantine_size_mb=64:malloc_limit_mb=2048",
            "UBSAN_OPTIONS": "halt_on_error=1:abort_on_error=1:silence_unsigned_overflow=1"}
