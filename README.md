@@ -40,7 +40,9 @@ Top-k recall lets a ranker take big functions for free, so we also charge for ev
 
 ### Where will fuzzers crash next?
 
-Only 39% of security patches touch a function in the sanitizer's crash stack, so we also forecast crash sites directly: functions named in the top crash frames of an OSS-Fuzz bug fixed in the next 90 days. Trained on those labels, the model finds **27.4%** of next quarter's crash sites in each project's top 1% of functions, against 12.9% for the patch-trained model and 12.8% for the best baseline (+14.5 pts, 95% CI +9.8 to +19.4); 52.6% in the top 5% ([crash_summary.md](results/functions/crash_summary.md)). This ranking is what the fuzzing work aims with.
+In the [saved retrospective evaluation](results/functions/crash_summary.md), the crash-trained model recalled **32.7%** of positive cases in the top 1% of functions. The patch-trained model recalled 13.6% and the fix-history-then-size baseline recalled 12.9% on the same labels. The difference against the patch-trained model was **+19.1 percentage points** (95% CI +14.4 to +24.1).
+
+The test counted 920 positives among 2,840,686 function-forecasts across 19 quarters. A positive was a function in the first three crash frames of an OSS-Fuzz vulnerability fixed within the next 90 days. The [results index](results/README.md) explains the earlier 27.4% figure, the limits of the comparison and the separate prospective ledger.
 
 ### Network level: attacker vs defender self-play
 
@@ -51,7 +53,7 @@ A seeded enterprise-network simulator (DMZ, workstations, servers, domain contro
 - A learning, randomized defender helps early in co-evolution but an attacker with ~1,000 practice runs wins the arms race in 3 of 4 runs.
 - **Deception half-life**: decoys keep half their catch rate for roughly 400-800 practice attacks, which gives defenders a concrete rotation budget.
 
-These numbers are an honest first pass, not a victory lap: the model's lead over the churn baseline is small at the top of the ranking, and the feature set was chosen on these same cutoffs. The real test is the sealed weekly forecasts (starting December 21, 2026), published with timestamped hashes and scored as fixes land.
+The lead over the churn baseline is small at the top of the ranking, and the feature set was chosen on these same cutoffs. The [prospective ledger](app/data/ledger.json) records a separate file-level test. Its four December 2026 entries have March 2027 window ends and no scores in this snapshot.
 
 ## Try it: the Time Machine
 
